@@ -365,6 +365,19 @@ export class SongStream {
         return ret;
     }
     /**
+     * Compile a revised schedule against the same prepared instrument assets.
+     * @param {SongDocument} document
+     * @returns {SongStream}
+     */
+    edited_document(document) {
+        _assertClass(document, SongDocument);
+        const ret = wasm.songstream_edited_document(this.__wbg_ptr, document.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SongStream.__wrap(ret[0]);
+    }
+    /**
      * @returns {number}
      */
     get frames() {
@@ -440,11 +453,54 @@ export class SongStream {
         const ret = wasm.songstream_position(this.__wbg_ptr);
         return ret >>> 0;
     }
+    remember_loop_start() {
+        wasm.songstream_remember_loop_start(this.__wbg_ptr);
+    }
+    /**
+     * Call between cursors prepared from the same instrument assets.
+     * @param {SongStream} previous
+     * @param {number} frame
+     */
+    reuse_earlier_state(previous, frame) {
+        _assertClass(previous, SongStream);
+        wasm.songstream_reuse_earlier_state(this.__wbg_ptr, previous.__wbg_ptr, frame);
+    }
     /**
      * @param {number} frame
      */
     seek(frame) {
         wasm.songstream_seek(this.__wbg_ptr, frame);
+    }
+    /**
+     * @param {number} frame
+     * @param {number} budget
+     * @returns {boolean}
+     */
+    seek_step(frame, budget) {
+        const ret = wasm.songstream_seek_step(this.__wbg_ptr, frame, budget);
+        return ret !== 0;
+    }
+    /**
+     * @param {boolean} audition
+     * @param {Uint32Array | number[]} placements
+     * @param {Uint32Array | number[]} muted
+     * @param {number} backing
+     */
+    set_monitor_mix(audition, placements, muted, backing) {
+        const val3 = +audition;
+        const val4 = +backing;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(placements, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(muted, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.songstream_set_monitor_mix(this.__wbg_ptr, val3, ptr0, len0, ptr1, len1, val4);
     }
     /**
      * @returns {number}
@@ -734,10 +790,6 @@ function __wbg_get_imports() {
             const ret = Error(getStringFromWasm0(arg0, arg1));
             return ret;
         },
-        __wbg_Number_ff192a72a0dcdf6d: function(arg0) {
-            const ret = Number(arg0);
-            return ret;
-        },
         __wbg_String_8564e559799eccda: function(arg0, arg1) {
             const ret = String(arg1);
             const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -808,6 +860,12 @@ const SongStreamFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_songstream_free(ptr, 1));
 
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
+
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
@@ -839,6 +897,14 @@ function getStringFromWasm0(ptr, len) {
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
+    }
+    return cachedUint32ArrayMemory0;
+}
+
 let cachedUint8ArrayMemory0 = null;
 function getUint8ArrayMemory0() {
     if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
@@ -849,6 +915,13 @@ function getUint8ArrayMemory0() {
 
 function isLikeNone(x) {
     return x === undefined || x === null;
+}
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArray8ToWasm0(arg, malloc) {
@@ -937,6 +1010,7 @@ function __wbg_finalize_init(instance, module) {
     wasmModule = module;
     cachedDataViewMemory0 = null;
     cachedFloat32ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;

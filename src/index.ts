@@ -63,6 +63,8 @@ export {
     SongPlayer,
     type PlayerState,
     type OnStateChange,
+    type SongMonitorMix,
+    type SongPlaybackOptions,
 } from './player.js';
 
 // ── WASM Bindings ────────────────────────────────────────

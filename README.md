@@ -75,6 +75,24 @@ monaco.editor.create(container, {
 - `render_song_samples` / `render_song_wav` — Render to audio
 - All preset types (`PresetDescriptor`, `PresetIndex`, etc.)
 
+### Track playback
+
+`SongDocument.inspection()` lists the placed calls and instrument bindings.
+Pass their indexes to `SongPlayer.playDocument` as monitoring options. A range
+uses song beats and may play once or repeat. The renderer retains the song
+clock and processes all voices through its normal mixer.
+
+```ts
+await player.playDocument(document, preparedPresets, {
+    range: { start: call.beat, end: call.end_beat, repeat: true },
+    mix: { placements: selectedLaneCalls, mutedInstruments: [], backing: 0 },
+});
+```
+
+Use `setMonitorMix()` to change the mix and `replaceDocument()` to apply a
+committed edit to the playing song. Prepare new assets first if its referenced
+presets or libraries have changed.
+
 ### Monaco (`songwalker-js/monaco`)
 
 - `registerSongwalkerLanguage()` — Register language with Monaco

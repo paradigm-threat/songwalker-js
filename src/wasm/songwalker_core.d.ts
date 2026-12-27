@@ -52,12 +52,23 @@ export class SongStream {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Compile a revised schedule against the same prepared instrument assets.
+     */
+    edited_document(document: SongDocument): SongStream;
+    /**
      * Replay a compiled score without evaluating its source on the receiver.
      */
     static from_package(bytes: Uint8Array | number[], sample_rate: number, presets_json: string): SongStream;
     constructor(source: string, sample_rate: number, presets_json: string);
     next_stereo(frames: number): Float32Array;
+    remember_loop_start(): void;
+    /**
+     * Call between cursors prepared from the same instrument assets.
+     */
+    reuse_earlier_state(previous: SongStream, frame: number): void;
     seek(frame: number): void;
+    seek_step(frame: number, budget: number): boolean;
+    set_monitor_mix(audition: boolean, placements: Uint32Array | number[], muted: Uint32Array | number[], backing: number): void;
     readonly bpm: number;
     readonly frames: number;
     readonly position: number;
@@ -166,12 +177,17 @@ export interface InitOutput {
     readonly songdocument_package_bytes: (a: number) => [number, number, number, number];
     readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly songstream_bpm: (a: number) => number;
+    readonly songstream_edited_document: (a: number, b: number) => [number, number, number];
     readonly songstream_frames: (a: number) => number;
     readonly songstream_from_package: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly songstream_next_stereo: (a: number, b: number) => [number, number];
     readonly songstream_position: (a: number) => number;
+    readonly songstream_remember_loop_start: (a: number) => void;
+    readonly songstream_reuse_earlier_state: (a: number, b: number, c: number) => void;
     readonly songstream_seek: (a: number, b: number) => void;
+    readonly songstream_seek_step: (a: number, b: number, c: number) => number;
+    readonly songstream_set_monitor_mix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly songstream_tuning_hz: (a: number) => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
