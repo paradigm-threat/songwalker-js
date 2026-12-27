@@ -185,6 +185,13 @@ export class PresetLoader {
     }
 
     /** Set the AudioContext used for decoding audio samples. */
+    withAssetReader(readAsset: AssetReader): PresetLoader {
+        const loader = new PresetLoader(this.baseUrl, { indexUrl: this.indexUrl, readAsset });
+        const context = this.getAudioContext();
+        if (context) loader.setAudioContext(context);
+        return loader;
+    }
+
     setAudioContext(ctx: AudioContext): void {
         this._audioContext = ctx;
     }

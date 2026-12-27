@@ -13,6 +13,25 @@ export class NoteMove {
     snapped_delta(raw_delta: number): number;
 }
 
+export class SongArchive {
+    free(): void;
+    [Symbol.dispose](): void;
+    file(path: string): Uint8Array;
+    manifest_json(): string;
+    constructor(bytes: Uint8Array | number[]);
+    playback_source(entry_source?: string | null): string;
+    source(path: string): string;
+}
+
+export class SongArchiveBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    append(path: string, data: Uint8Array | number[], reference?: string | null, url?: string | null): void;
+    finish(): Uint8Array;
+    link(path: string, reference: string, url: string, sha256: string, size: number): void;
+    constructor(entry: string);
+}
+
 /**
  * The editor projection and playback stream share the same compiled source revision.
  */
@@ -109,6 +128,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_notemove_free: (a: number, b: number) => void;
+    readonly __wbg_songarchive_free: (a: number, b: number) => void;
+    readonly __wbg_songarchivebuilder_free: (a: number, b: number) => void;
     readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
@@ -124,6 +145,15 @@ export interface InitOutput {
     readonly render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly render_song_wav: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_wav_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly songarchive_file: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly songarchive_manifest_json: (a: number) => [number, number];
+    readonly songarchive_new: (a: number, b: number) => [number, number, number];
+    readonly songarchive_playback_source: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly songarchive_source: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly songarchivebuilder_append: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly songarchivebuilder_finish: (a: number) => [number, number, number, number];
+    readonly songarchivebuilder_link: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly songarchivebuilder_new: (a: number, b: number) => number;
     readonly songdocument_inspection: (a: number) => [number, number, number];
     readonly songdocument_new: (a: number, b: number) => [number, number, number];
     readonly songdocument_note_move: (a: number, b: number) => [number, number, number];

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { initSync, PresetLoader, SongDocument, SongPresetPreparation, SongStream, render_song_wav_with_presets } from '../dist/index.js';
+import { openSongArchive, SongArchiveBuilder, initSync, PresetLoader, SongDocument, SongPresetPreparation, SongStream, render_song_wav_with_presets } from '../dist/index.js';
 
 initSync({ module: readFileSync(new URL('../dist/wasm/songwalker_core_bg.wasm', import.meta.url)) });
 const digest = body => createHash('sha256').update(body).digest('hex');
@@ -152,4 +152,48 @@ test('a receiver replays a compiled package and keeps the host substitution and 
     joined.free();
     live.free();
     song.free();
+});
+
+test('an archive uses only its embedded samples and two readers agree after a seek', async t => {
+    const { calls, prep } = fixtures(t);
+    const text = new TextEncoder();
+    const source = `include("./voice.sw");
+library("Choir", "./index.json", "${digest(index)}");
+score(loadPreset("Choir/Soft Choir"));`;
+    const builder = new SongArchiveBuilder('song.sw');
+    builder.append('song.sw', text.encode(source));
+    builder.append('voice.sw', text.encode('track score(inst) { track.instrument = inst; A4@6 6 }'));
+    builder.append('index.json', text.encode(index), './index.json');
+    builder.append('voices/preset.json', text.encode(preset), './voices/preset.json');
+    builder.append('voices/sample.wav', sample, './voices/sample.wav');
+    const bytes = builder.finish();
+    builder.free();
+    const host = openSongArchive(bytes);
+    const receiver = openSongArchive(bytes);
+    const restored = openSongArchive(host.save(source + '\n// Retain this edit.'));
+    assert.match(restored.source(), /Retain this edit/);
+    assert.match(restored.source('voice.sw'), /A4/);
+    restored.free();
+
+    const doc = new SongDocument(host.playbackSource());
+    const receivedDoc = new SongDocument(receiver.playbackSource());
+    const { libraries, required_presets: names } = doc.inspection();
+    const instruments = await prep.prepare(names, { libraries, ...host.assetOptions() });
+    const receivedInstruments = await prep.prepare(names, { libraries, ...receiver.assetOptions() });
+    assert.deepEqual(instruments.substitutions, []);
+    assert.deepEqual(receivedInstruments.substitutions, []);
+    const live = doc.stream(8000, instruments.json);
+    const late = receivedDoc.stream(8000, receivedInstruments.json);
+    live.next_stereo(3000);
+    late.seek(3000);
+    const heard = live.next_stereo(200);
+    assert.ok(heard.some(value => Math.abs(value) > 0.01));
+    assert.deepEqual(late.next_stereo(200), heard);
+    assert.deepEqual(calls, []);
+    live.free();
+    late.free();
+    doc.free();
+    receivedDoc.free();
+    host.free();
+    receiver.free();
 });

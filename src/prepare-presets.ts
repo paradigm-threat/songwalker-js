@@ -1,7 +1,7 @@
 import { inspect_song_package } from './wasm/songwalker_core.js';
 import { PresetLoader } from './preset-loader.js';
 import type { ADSRConfig, PresetDescriptor, PresetNode, SamplerConfig, WaveformType } from './preset-types.js';
-import { pinnedAssets, SampleAssetCache, type SampleLibrary } from './sample-assets.js';
+import { pinnedAssets, SampleAssetCache, type AssetReader, type SampleLibrary } from './sample-assets.js';
 
 const MAX_PRESETS = 128;
 const MAX_PCM_FRAMES = 2_000_000;
@@ -18,6 +18,7 @@ export interface PresetSubstitution {
 export interface PreparePresetOptions {
     libraries?: SampleLibrary[];
     baseUrl?: string;
+    readAsset?: AssetReader;
     fallback?: PresetLoadFallback;
     signal?: AbortSignal;
     hostFallbacks?: ReadonlyMap<string, InstrumentFallback>;
@@ -120,14 +121,19 @@ export class SongPresetPreparation {
         const alias = name.slice(0, Math.max(0, separator));
         const library = libraries.get(alias);
         if (!library) {
-            await this.defaultLoader.loadRootIndex();
-            return { ...await this.defaultLoader.loadPresetWithContext(name), loader: this.defaultLoader };
+            let loader = scoped.get('');
+            if (!loader) {
+                loader = options.readAsset ? this.defaultLoader.withAssetReader(options.readAsset) : this.defaultLoader;
+                scoped.set('', loader);
+            }
+            await loader.loadRootIndex();
+            return { ...await loader.loadPresetWithContext(name), loader };
         }
         let loader = scoped.get(alias);
         if (!loader) {
             const baseUrl = options.baseUrl ?? globalThis.location?.href;
             if (!baseUrl) throw new Error('No base URL for the song’s sample libraries');
-            const pinned = pinnedAssets(library, baseUrl, this.assets, options.signal);
+            const pinned = pinnedAssets(library, baseUrl, this.assets, options.signal, options.readAsset);
             loader = new PresetLoader(pinned.directory, { indexUrl: pinned.root, readAsset: pinned.read });
             const context = this.defaultLoader.getAudioContext();
             if (context) loader.setAudioContext(context);

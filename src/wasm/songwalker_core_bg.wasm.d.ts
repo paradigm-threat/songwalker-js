@@ -2,6 +2,8 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_notemove_free: (a: number, b: number) => void;
+export const __wbg_songarchive_free: (a: number, b: number) => void;
+export const __wbg_songarchivebuilder_free: (a: number, b: number) => void;
 export const __wbg_songdocument_free: (a: number, b: number) => void;
 export const __wbg_songstream_free: (a: number, b: number) => void;
 export const compile_song: (a: number, b: number) => [number, number, number];
@@ -17,6 +19,15 @@ export const render_song_samples: (a: number, b: number, c: number) => [number, 
 export const render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const render_song_wav: (a: number, b: number, c: number) => [number, number, number, number];
 export const render_song_wav_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+export const songarchive_file: (a: number, b: number, c: number) => [number, number, number, number];
+export const songarchive_manifest_json: (a: number) => [number, number];
+export const songarchive_new: (a: number, b: number) => [number, number, number];
+export const songarchive_playback_source: (a: number, b: number, c: number) => [number, number, number, number];
+export const songarchive_source: (a: number, b: number, c: number) => [number, number, number, number];
+export const songarchivebuilder_append: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+export const songarchivebuilder_finish: (a: number) => [number, number, number, number];
+export const songarchivebuilder_link: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+export const songarchivebuilder_new: (a: number, b: number) => number;
 export const songdocument_inspection: (a: number) => [number, number, number];
 export const songdocument_new: (a: number, b: number) => [number, number, number];
 export const songdocument_note_move: (a: number, b: number) => [number, number, number];

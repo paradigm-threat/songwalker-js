@@ -138,7 +138,9 @@ export class SampleAssetCache {
 }
 
 /** The root index authenticates all subordinate indexes, descriptors, and external sample bytes. */
-export function pinnedAssets(library: SampleLibrary, base: string, cache: SampleAssetCache, signal?: AbortSignal) {
+export function pinnedAssets(
+    library: SampleLibrary, base: string, cache: SampleAssetCache, signal?: AbortSignal, readAsset?: AssetReader,
+) {
     const root = indexUrl(library.index, base);
     const indexes = [root, ...(library.mirrors ?? []).map(value => indexUrl(value, base))];
     const directories = indexes.map(url => new URL('.', url));
@@ -146,8 +148,11 @@ export function pinnedAssets(library: SampleLibrary, base: string, cache: Sample
     let indexBytes: Promise<ArrayBuffer> | undefined;
     let assets: Record<string, string> | undefined;
 
+    const readVerified = (locations: URL[], digest: string, limit: number) =>
+        readAsset ? readAsset(locations[0].href, limit, digest) : cache.read(locations, digest, limit, signal);
+
     const loadIndex = () => {
-        indexBytes ??= cache.read(indexes, library.sha256, DESCRIPTOR_BYTES, signal).then(bytes => {
+        indexBytes ??= readVerified(indexes, library.sha256, DESCRIPTOR_BYTES).then(bytes => {
             const index: unknown = JSON.parse(new TextDecoder().decode(bytes));
             if (!index || typeof index !== 'object' || !('integrity' in index)
                 || !index.integrity || typeof index.integrity !== 'object' || Array.isArray(index.integrity)) {
@@ -175,7 +180,7 @@ export function pinnedAssets(library: SampleLibrary, base: string, cache: Sample
             || (claimedDigest && claimedDigest.toLowerCase() !== digest.toLowerCase())) {
             throw new Error(`Sample library has no matching digest for ${path}`);
         }
-        return cache.read(directories.map(dir => new URL(path, dir)), digest, limit, signal);
+        return readVerified(directories.map(dir => new URL(path, dir)), digest, limit);
     };
     return { root: root.href, directory: directory.href, read };
 }

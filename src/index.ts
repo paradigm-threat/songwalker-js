@@ -53,6 +53,8 @@ export type { SampleLibrary } from './sample-assets.js';
 // ── Preset Browser UI ────────────────────────────────────
 export { PresetBrowser } from './preset-browser.js';
 
+export { openSongArchive, OpenSongArchive, SONG_ARCHIVE_LIMIT, type SongArchiveManifest } from './song-archive.js';
+
 // ── Fullscreen ───────────────────────────────────────────
 export { setupFullscreen } from './fullscreen.js';
 
@@ -68,6 +70,7 @@ export {
     compile_song,
     inspect_song,
     inspect_song_package,
+    SongArchiveBuilder,
     SongDocument,
     NoteMove,
     SongStream,
