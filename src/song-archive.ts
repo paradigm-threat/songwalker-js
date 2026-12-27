@@ -37,6 +37,11 @@ export class OpenSongArchive {
         }
     }
 
+    /** Read one verified embedded file, including project assets and source files. */
+    embeddedFile(path: string): Uint8Array {
+        return this.archive.file(path);
+    }
+
     source(path = this.manifest.entry): string {
         return this.archive.source(path);
     }
