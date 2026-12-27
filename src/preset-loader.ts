@@ -765,7 +765,7 @@ export class PresetLoader {
                 const sampleUrl = /^[a-z][a-z0-9+.-]*:/i.test(filePath)
                     ? filePath
                     : `${presetUrl ? dirOf(presetUrl) : this.baseUrl}/${filePath}`;
-                cacheKey = ref_.sha256 ?? sampleUrl;
+                cacheKey = `legacy:${ref_.sha256 ?? sampleUrl}`;
 
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
@@ -783,7 +783,7 @@ export class PresetLoader {
             }
 
             case 'contentAddressed': {
-                cacheKey = ref_.sha256;
+                cacheKey = `legacy:${ref_.sha256}`;
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
                 }
