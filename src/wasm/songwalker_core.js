@@ -358,6 +358,13 @@ export class SongStream {
         wasm.__wbg_songstream_free(ptr, 0);
     }
     /**
+     * @param {SongStream} prepared
+     */
+    adopt_loop_monitor(prepared) {
+        _assertClass(prepared, SongStream);
+        wasm.songstream_adopt_loop_monitor(this.__wbg_ptr, prepared.__wbg_ptr);
+    }
+    /**
      * @returns {number}
      */
     get bpm() {
@@ -409,6 +416,14 @@ export class SongStream {
             throw takeFromExternrefTable0(ret[1]);
         }
         return SongStream.__wrap(ret[0]);
+    }
+    /**
+     * Prepare a checkpoint for a new loop mix without interrupting queued playback.
+     * @returns {SongStream}
+     */
+    monitor_variant() {
+        const ret = wasm.songstream_monitor_variant(this.__wbg_ptr);
+        return SongStream.__wrap(ret);
     }
     /**
      * @param {string} source

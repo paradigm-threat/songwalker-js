@@ -58,6 +58,8 @@ export class SongPlayer {
     private rangeStart = 0;
     private rangeEnd = 0;
     private repeating = false;
+    private monitorKey = '';
+    private monitorGeneration = 0;
     private onStateChange: OnStateChange | null = null;
 
     /** The most recently queued audio block (left channel). Use the analyser for the audible waveform. */
@@ -112,8 +114,37 @@ export class SongPlayer {
     }
 
     /** Change the contribution of already prepared voices at the next queued block. */
-    setMonitorMix(mix: SongMonitorMix): void {
-        if (this.stream) this.applyMix(this.stream, mix);
+    async setMonitorMix(mix: SongMonitorMix): Promise<void> {
+        const stream = this.stream;
+        const key = JSON.stringify(mix);
+        if (!stream || key === this.monitorKey) return;
+        this.monitorKey = key;
+        const generation = ++this.monitorGeneration;
+        if (!this.repeating) this.applyMix(stream, mix);
+        else await this.prepareLoopMix(stream, mix, generation);
+    }
+
+    private async prepareLoopMix(stream: SongStream, mix: SongMonitorMix, generation: number): Promise<void> {
+        const prepared = stream.monitor_variant();
+        const start = this.rangeStart;
+        try {
+            this.applyMix(prepared, mix);
+            const current = () => this.stream === stream && this.monitorGeneration === generation;
+            if (await this.prepareSeek(prepared, start, current) && current()) stream.adopt_loop_monitor(prepared);
+        } finally {
+            prepared.free();
+        }
+    }
+
+    private async prepareSeek(stream: SongStream, frame: number, current: () => boolean): Promise<boolean> {
+        let deadline = performance.now() + 8;
+        while (current() && !stream.seek_step(frame, 16_384)) {
+            if (performance.now() >= deadline) {
+                await new Promise<void>(resolve => setTimeout(resolve, 0));
+                deadline = performance.now() + 8;
+            }
+        }
+        return current();
     }
 
     /** Replace an edited score at the current song beat, reusing prepared instruments when possible. */
@@ -138,6 +169,8 @@ export class SongPlayer {
         edited.reuse_earlier_state(previous, previous.position);
         if (edited.position !== previous.position) return false;
         this.request += 1;
+        this.monitorGeneration += 1;
+        this.monitorKey = JSON.stringify(options.mix ?? {});
         this.stream = edited;
         this.rangeEnd = end;
         this.durationSeconds = edited.frames / this.SAMPLE_RATE;
@@ -184,15 +217,9 @@ export class SongPlayer {
             const ctx = this.audioContext();
             if (ctx.state === 'suspended') await ctx.resume();
             const targets = range?.repeat && begin < frame ? [begin, frame] : [frame];
-            let deadline = performance.now() + 8;
             for (const target of targets) {
-                while (request === this.request && !stream.seek_step(target, 16_384)) {
-                    if (performance.now() >= deadline) {
-                        await new Promise<void>(resolve => setTimeout(resolve, 0));
-                        deadline = performance.now() + 8;
-                    }
-                }
-                if (request === this.request && range?.repeat && target === begin) stream.remember_loop_start();
+                if (!await this.prepareSeek(stream, target, () => request === this.request)) break;
+                if (range?.repeat && target === begin) stream.remember_loop_start();
             }
         } catch (error) {
             stream.free();
@@ -203,6 +230,7 @@ export class SongPlayer {
             return;
         }
         this.stream = stream;
+        this.monitorKey = JSON.stringify(options.mix ?? {});
         this.durationSeconds = stream.frames / this.SAMPLE_RATE;
         this.offsetSeconds = frame / this.SAMPLE_RATE;
         this.rangeStart = begin;
@@ -252,6 +280,8 @@ export class SongPlayer {
 
     stop(): void {
         this.request += 1;
+        this.monitorGeneration += 1;
+        this.monitorKey = '';
         this.stopSources();
         this.offsetSeconds = 0;
         this.totalBeats = 0;

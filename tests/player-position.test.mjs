@@ -137,6 +137,28 @@ test('an edit beyond the queued audio keeps existing buffers and uses the new sc
     } finally { player.stop(); original.free(); revised.free(); }
 });
 
+test('changing the mix in a running loop keeps queued audio contiguous', async () => {
+    const doc = new SongDocument(routedSong);
+    const player = new SongPlayer();
+    const setInterval = window.setInterval;
+    let tick;
+    window.setInterval = callback => { tick = callback; return 1; };
+    try {
+        await player.playDocument(doc, '[]', { range: { start: 2, end: 2.125, repeat: true } });
+        const context = TestAudioContext.latest;
+        const queued = [...context.sources];
+        const muted = doc.inspection().instruments.findIndex(instrument => instrument.name === 'shared');
+        await player.setMonitorMix({ mutedInstruments: [muted] });
+        context.currentTime = queued[0].time + 0.22;
+        tick();
+        const last = queued.at(-1);
+        const next = context.sources[queued.length];
+        assert.equal(next.time, last.time + last.buffer.duration);
+        assert.ok(queued.every(source => !source.stopped));
+        assert.ok(context.sources.at(-1).buffer.getChannelData(0).every(sample => sample === 0));
+    } finally { window.setInterval = setInterval; player.stop(); doc.free(); }
+});
+
 test('bounded WASM PCM blocks are identical after seeking', () => {
     const first = new SongStream(song, 44100, '[]');
     const resumed = new SongStream(song, 44100, '[]');

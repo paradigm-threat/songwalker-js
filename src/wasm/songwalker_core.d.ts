@@ -51,6 +51,7 @@ export class SongDocument {
 export class SongStream {
     free(): void;
     [Symbol.dispose](): void;
+    adopt_loop_monitor(prepared: SongStream): void;
     /**
      * Compile a revised schedule against the same prepared instrument assets.
      */
@@ -59,6 +60,10 @@ export class SongStream {
      * Replay a compiled score without evaluating its source on the receiver.
      */
     static from_package(bytes: Uint8Array | number[], sample_rate: number, presets_json: string): SongStream;
+    /**
+     * Prepare a checkpoint for a new loop mix without interrupting queued playback.
+     */
+    monitor_variant(): SongStream;
     constructor(source: string, sample_rate: number, presets_json: string);
     next_stereo(frames: number): Float32Array;
     remember_loop_start(): void;
@@ -176,10 +181,12 @@ export interface InitOutput {
     readonly songdocument_note_move: (a: number, b: number) => [number, number, number];
     readonly songdocument_package_bytes: (a: number) => [number, number, number, number];
     readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly songstream_adopt_loop_monitor: (a: number, b: number) => void;
     readonly songstream_bpm: (a: number) => number;
     readonly songstream_edited_document: (a: number, b: number) => [number, number, number];
     readonly songstream_frames: (a: number) => number;
     readonly songstream_from_package: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly songstream_monitor_variant: (a: number) => number;
     readonly songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly songstream_next_stereo: (a: number, b: number) => [number, number];
     readonly songstream_position: (a: number) => number;
