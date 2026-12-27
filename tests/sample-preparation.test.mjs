@@ -197,3 +197,32 @@ score(loadPreset("Choir/Soft Choir"));`;
     host.free();
     receiver.free();
 });
+
+test('a linked archive sample loads verified bytes and remains subject to the existing fallback policy', async t => {
+    const { calls, prep } = fixtures(t);
+    const builder = new SongArchiveBuilder('song.sw');
+    const encoder = new TextEncoder();
+    builder.append('song.sw', encoder.encode(
+        `library("Choir", "./index.json", "${digest(index)}");
+        score(loadPreset("Choir/Soft Choir"));
+        track score(inst) { track.instrument = inst; A4 1 }`,
+    ));
+    builder.append('index.json', encoder.encode(index), './index.json');
+    builder.append('voices/preset.json', encoder.encode(preset), './voices/preset.json');
+    builder.link('voices/sample.wav', './voices/sample.wav', 'https://mirror.test/voices/sample.wav', digest(sample), sample.length);
+    const archive = openSongArchive(builder.finish());
+    builder.free();
+    const doc = new SongDocument(archive.playbackSource());
+    const { libraries, required_presets: names } = doc.inspection();
+    const ready = await prep.prepare(names, { libraries, ...archive.assetOptions() });
+    assert.deepEqual(ready.substitutions, []);
+    assert.deepEqual(calls, ['https://mirror.test/voices/sample.wav']);
+
+    const reopened = openSongArchive(archive.save(archive.source()));
+    t.mock.method(globalThis, 'fetch', async () => new Response('wrong asset'));
+    const failed = await prep.prepare(names, { libraries, ...reopened.assetOptions() });
+    assert.deepEqual(failed.substitutions.map(item => item.name), ['Choir/Soft Choir']);
+    reopened.free();
+    archive.free();
+    doc.free();
+});

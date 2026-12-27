@@ -94,3 +94,9 @@ MIT
 > *but when there is nothing left to take away."*
 >
 > — Antoine de Saint-Exupéry
+
+## Play a Songwalker archive
+
+After initializing the WASM engine, use `openSongArchive(bytes)` with a `Uint8Array` from a `.swa` download or file. Create a `SongDocument` from `archive.playbackSource()`, inspect its presets and libraries, and pass `archive.assetOptions(signal)` to `SongPresetPreparation.prepare()` together with those libraries. Then play the document with the prepared presets. The archive resolves embedded assets locally and verifies every linked asset against the manifest.
+
+Use `archive.source()` to retrieve the editable entry and `archive.save(editedSource)` to keep the archive's files and links while editing that entry. Free the archive and document when finished.
