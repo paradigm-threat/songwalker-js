@@ -56,6 +56,7 @@ export {
 // ── WASM Bindings ────────────────────────────────────────
 export {
     compile_song,
+    SongStream,
     core_version,
     render_song_samples,
     render_song_samples_with_presets,

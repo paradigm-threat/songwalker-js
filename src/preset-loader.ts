@@ -23,6 +23,44 @@ import type {
 
 import { unzipSync } from 'fflate';
 
+const ASSET_BYTES = 32 * 1024 * 1024;
+const CACHE_BYTES = 64 * 1024 * 1024;
+const DESCRIPTOR_BYTES = 2 * 1024 * 1024;
+
+async function readAsset(response: Response, limit = ASSET_BYTES): Promise<ArrayBuffer> {
+    const size = Number(response.headers.get('Content-Length') ?? 0);
+    if (size > limit) throw new Error('Songwalker asset exceeds its download budget');
+    if (!response.body) throw new Error('Songwalker asset has no readable response body');
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            length += value.byteLength;
+            if (length > limit) {
+                await reader.cancel().catch(() => {});
+                throw new Error('Songwalker asset exceeds its download budget');
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    const data = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+        data.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return data.buffer;
+}
+
+const pcmBytes = (buffer: AudioBuffer) => buffer.length * buffer.numberOfChannels * 4;
+const zipBytes = (entries: Map<string, Uint8Array>) =>
+    Array.from(entries.values()).reduce((total, entry) => total + entry.byteLength, 0);
+
 // Re-export types for convenience
 export type {
     PresetDescriptor,
@@ -40,8 +78,9 @@ export type {
 class LRUCache<K, V> {
     private maxSize: number;
     private cache: Map<K, V>;
+    private bytes = 0;
 
-    constructor(maxSize: number) {
+    constructor(maxSize: number, private weigh?: (value: V) => number) {
         this.maxSize = maxSize;
         this.cache = new Map();
     }
@@ -61,18 +100,27 @@ class LRUCache<K, V> {
     }
 
     set(key: K, value: V): void {
-        if (this.cache.has(key)) {
+        const bytes = this.weigh?.(value) ?? 0;
+        if (bytes > CACHE_BYTES) throw new Error('Songwalker asset exceeds its cache budget');
+        if (this.maxSize <= 0) return;
+        const previous = this.cache.get(key);
+        if (previous !== undefined) {
+            this.bytes -= this.weigh?.(previous) ?? 0;
             this.cache.delete(key);
-        } else if (this.cache.size >= this.maxSize) {
-            // Evict oldest (first item)
+        }
+        while (this.cache.size >= this.maxSize || this.bytes + bytes > CACHE_BYTES) {
             const oldest = this.cache.keys().next().value!;
+            const evicted = this.cache.get(oldest)!;
+            this.bytes -= this.weigh?.(evicted) ?? 0;
             this.cache.delete(oldest);
         }
         this.cache.set(key, value);
+        this.bytes += bytes;
     }
 
     clear(): void {
         this.cache.clear();
+        this.bytes = 0;
     }
 
     get size(): number {
@@ -156,8 +204,8 @@ export class PresetLoader {
     constructor(baseUrl: string, options?: { presetCacheSize?: number; audioCacheSize?: number; archiveCacheSize?: number }) {
         this.baseUrl = baseUrl.replace(/\/$/, ''); // trim trailing slash
         this.presetCache = new LRUCache(options?.presetCacheSize ?? 128);
-        this.audioCache = new LRUCache(options?.audioCacheSize ?? 256);
-        this.archiveCache = new LRUCache(options?.archiveCacheSize ?? 32);
+        this.audioCache = new LRUCache(options?.audioCacheSize ?? 256, pcmBytes);
+        this.archiveCache = new LRUCache(options?.archiveCacheSize ?? 32, zipBytes);
     }
 
     /** Set the AudioContext used for decoding audio samples. */
@@ -289,7 +337,7 @@ export class PresetLoader {
             throw new Error(`Failed to fetch library index: ${resp.status} ${libUrl}`);
         }
         const index = await resp.json() as PresetIndex;
-        console.log(`[PresetLoader] Loaded library: ${name} with ${index.entries?.[0]?.entries?.length || 0} presets`);
+        console.log(`[PresetLoader] Loaded library: ${name} with ${index.entries.length} index entries`);
         const baseUrl = dirOf(libUrl);
 
         const loaded: LoadedLibrary = { index, baseUrl };
@@ -652,7 +700,7 @@ export class PresetLoader {
         if (!resp.ok) {
             throw new Error(`Failed to fetch preset: ${resp.status} ${url}`);
         }
-        const preset = await resp.json() as PresetDescriptor;
+        const preset = JSON.parse(new TextDecoder().decode(await readAsset(resp, DESCRIPTOR_BYTES))) as PresetDescriptor;
         this.presetCache.set(cacheKey, preset);
         return preset;
     }
@@ -694,7 +742,7 @@ export class PresetLoader {
                     console.error(`[PresetLoader] Sample fetch failed (${resp.status}): ${sampleUrl}`);
                     throw new Error(`Failed to fetch sample: ${resp.status} ${sampleUrl}`);
                 }
-                arrayBuffer = await resp.arrayBuffer();
+                arrayBuffer = await readAsset(resp);
                 console.log(`[PresetLoader] Fetched sample: ${sampleUrl} [${arrayBuffer.byteLength} bytes]`);
                 break;
             }
@@ -711,7 +759,7 @@ export class PresetLoader {
                     console.error(`[PresetLoader] Content-addressed sample fetch failed (${resp.status}): ${sampleUrl}`);
                     throw new Error(`Failed to fetch sample: ${resp.status} ${sampleUrl}`);
                 }
-                arrayBuffer = await resp.arrayBuffer();
+                arrayBuffer = await readAsset(resp);
                 console.log(`[PresetLoader] Fetched content-addressed sample: ${sampleUrl} [${arrayBuffer.byteLength} bytes]`);
                 break;
             }
@@ -721,6 +769,7 @@ export class PresetLoader {
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
                 }
+                if (ref_.data.length > ASSET_BYTES * 4 / 3 + 4) throw new Error('Inline Songwalker audio exceeds its encoded size budget');
                 const binary = atob(ref_.data);
                 arrayBuffer = new ArrayBuffer(binary.length);
                 const view = new Uint8Array(arrayBuffer);
@@ -736,6 +785,10 @@ export class PresetLoader {
                     return this.audioCache.get(cacheKey)!;
                 }
                 // Decode base64 → Float32Array PCM
+                if (ref_.data.length > ASSET_BYTES * 4 / 3 + 4) throw new Error('Inline Songwalker PCM exceeds its encoded size budget');
+                if (!Number.isFinite(ref_.sampleRate) || ref_.sampleRate < 8_000 || ref_.sampleRate > 96_000) {
+                    throw new Error('Inline Songwalker PCM sample rate is out of range');
+                }
                 const pcmBinary = atob(ref_.data);
                 const pcmBytes = new Uint8Array(pcmBinary.length);
                 for (let i = 0; i < pcmBinary.length; i++) {
@@ -812,8 +865,17 @@ export class PresetLoader {
         if (!resp.ok) {
             throw new Error(`Failed to fetch archive: ${resp.status} ${url}`);
         }
-        const zipData = new Uint8Array(await resp.arrayBuffer());
-        const unzipped = unzipSync(zipData);
+        const zipData = new Uint8Array(await readAsset(resp));
+        let size = 0;
+        let entriesCount = 0;
+        const unzipped = unzipSync(zipData, { filter: (entry) => {
+            size += entry.originalSize;
+            entriesCount++;
+            if (size > CACHE_BYTES || entriesCount > 256) {
+                throw new Error('Songwalker archive exceeds its expanded size or entry budget');
+            }
+            return true;
+        } });
 
         const entries = new Map<string, Uint8Array>();
         for (const [path, data] of Object.entries(unzipped)) {
