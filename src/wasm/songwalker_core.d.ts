@@ -94,6 +94,10 @@ export function inspect_song(source: string): any;
  */
 export function inspect_song_package(bytes: Uint8Array | number[]): any;
 
+export function migrate_song_archive(bytes: Uint8Array | number[]): Uint8Array;
+
+export function migrate_song_source(source: string): string;
+
 /**
  * WASM-exposed: render a single note to mono f32 PCM samples.
  *
@@ -137,6 +141,8 @@ export interface InitOutput {
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
     readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly inspect_song_package: (a: number, b: number) => [number, number, number];
+    readonly migrate_song_archive: (a: number, b: number) => [number, number, number, number];
+    readonly migrate_song_source: (a: number, b: number) => [number, number, number, number];
     readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_snapped_delta: (a: number, b: number) => number;

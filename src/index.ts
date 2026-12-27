@@ -81,6 +81,8 @@ export {
     render_song_wav_with_presets,
     render_single_note,
     get_instrument_at_cursor,
+    migrate_song_archive,
+    migrate_song_source,
     initSync,
     default as initWasm,
 } from './wasm/songwalker_core.js';

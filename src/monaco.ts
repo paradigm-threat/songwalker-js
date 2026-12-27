@@ -153,13 +153,6 @@ export const completionItems: monaco.languages.CompletionItem[] = [
         detail: 'For loop',
     },
     {
-        label: 'rest',
-        kind: 13,
-        insertText: 'rest ${1:/4}',
-        insertTextRules: 4,
-        detail: 'Leave a rest in a track',
-    },
-    {
         label: 'library',
         kind: 3,
         insertText: 'library("${1:Alias}", "${2:https://samples.example/index.json}", "${3:sha256}");',
