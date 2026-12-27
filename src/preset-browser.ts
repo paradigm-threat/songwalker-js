@@ -25,6 +25,8 @@ const PAGE_SIZE = 100;
 
 // ── Preset Browser Component ─────────────────────────────
 
+let presetPanelCount = 0;
+
 export class PresetBrowser {
     private container: HTMLElement;
     private loader: PresetLoader;
@@ -45,9 +47,15 @@ export class PresetBrowser {
     /** Current page for each paginated folder path */
     private folderPages: Map<string, number> = new Map();
 
-    constructor(parentEl: HTMLElement, loader: PresetLoader) {
+    constructor(parentEl: HTMLElement, loader: PresetLoader, private readonly trigger?: HTMLElement) {
         this.container = document.createElement('div');
         this.container.className = 'preset-browser';
+        this.container.id = 'songwalker-presets-' + ++presetPanelCount;
+        this.container.hidden = true;
+        this.container.setAttribute('role', 'region');
+        this.container.setAttribute('aria-label', 'Preset library');
+        this.trigger?.setAttribute('aria-controls', this.container.id);
+        this.trigger?.setAttribute('aria-expanded', 'false');
         this.container.innerHTML = this.buildHTML();
         parentEl.appendChild(this.container);
 
@@ -74,9 +82,15 @@ export class PresetBrowser {
     /** Toggle panel open/closed. */
     toggle(): void {
         this.isOpen = !this.isOpen;
+        const hadFocus = this.container.contains(document.activeElement);
+        this.container.hidden = !this.isOpen;
         this.container.classList.toggle('open', this.isOpen);
-        if (this.isOpen && !this.rootLoaded) {
-            this.loadRoot();
+        this.trigger?.setAttribute('aria-expanded', String(this.isOpen));
+        if (this.isOpen) {
+            if (!this.rootLoaded) void this.loadRoot();
+            if (this.trigger) this.searchInput.focus();
+        } else if (hadFocus) {
+            this.trigger?.focus();
         }
     }
 
@@ -448,6 +462,12 @@ export class PresetBrowser {
         // Close button
         const closeBtn = this.container.querySelector('.pb-close');
         closeBtn?.addEventListener('click', () => this.close());
+        this.container.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                this.close();
+            }
+        });
 
         // Category filter chips
         const chips = this.container.querySelectorAll<HTMLElement>('.pb-chip');
@@ -476,7 +496,7 @@ export class PresetBrowser {
                 <span class="pb-title">Presets</span>
                 <button class="pb-close" title="Close">&times;</button>
             </div>
-            <input class="pb-search" type="text" placeholder="Search presets\u2026" />
+            <input class="pb-search" type="text" aria-label="Search presets" placeholder="Search presets\u2026" />
             <div class="pb-filters">
                 <span class="pb-chip active" data-category="all">All</span>
                 <span class="pb-chip" data-category="sampler">Sampler</span>
@@ -523,6 +543,7 @@ const STYLES = `
     font-size: 0.85rem;
 }
 .preset-browser.open { transform: translateX(0); }
+.preset-browser[hidden] { display: none; }
 
 .pb-header {
     display: flex;
