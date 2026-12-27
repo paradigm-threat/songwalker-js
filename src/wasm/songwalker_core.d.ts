@@ -2,6 +2,17 @@
 /* eslint-disable */
 
 /**
+ * The editor projection and playback stream share the same compiled source revision.
+ */
+export class SongDocument {
+    free(): void;
+    [Symbol.dispose](): void;
+    inspection(): any;
+    constructor(source: string);
+    stream(sample_rate: number, presets_json: string): SongStream;
+}
+
+/**
  * Sample-clock transport for the live player. Only bounded stereo blocks cross the WASM boundary.
  */
 export class SongStream {
@@ -37,6 +48,11 @@ export function core_version(): string;
 export function get_instrument_at_cursor(source: string, cursor_byte_offset: number): any;
 
 /**
+ * Return the validated score and its editable source locations.
+ */
+export function inspect_song(source: string): any;
+
+/**
  * WASM-exposed: render a single note to mono f32 PCM samples.
  *
  * Used by the piano keyboard to preview notes with the instrument active
@@ -69,15 +85,20 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
+    readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly render_song_wav: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_wav_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly songdocument_inspection: (a: number) => [number, number, number];
+    readonly songdocument_new: (a: number, b: number) => [number, number, number];
+    readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly songstream_bpm: (a: number) => number;
     readonly songstream_frames: (a: number) => number;
     readonly songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];

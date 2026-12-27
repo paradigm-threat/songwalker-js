@@ -1,9 +1,71 @@
 /* @ts-self-types="./songwalker_core.d.ts" */
 
 /**
+ * The editor projection and playback stream share the same compiled source revision.
+ */
+export class SongDocument {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SongDocumentFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_songdocument_free(ptr, 0);
+    }
+    /**
+     * @returns {any}
+     */
+    inspection() {
+        const ret = wasm.songdocument_inspection(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {string} source
+     */
+    constructor(source) {
+        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.songdocument_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        SongDocumentFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} sample_rate
+     * @param {string} presets_json
+     * @returns {SongStream}
+     */
+    stream(sample_rate, presets_json) {
+        const val2 = +sample_rate;
+        const ptr0 = passStringToWasm0(presets_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.songdocument_stream(this.__wbg_ptr, val2, ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SongStream.__wrap(ret[0]);
+    }
+}
+if (Symbol.dispose) SongDocument.prototype[Symbol.dispose] = SongDocument.prototype.free;
+
+/**
  * Sample-clock transport for the live player. Only bounded stereo blocks cross the WASM boundary.
  */
 export class SongStream {
+    static __wrap(ptr) {
+        const obj = Object.create(SongStream.prototype);
+        obj.__wbg_ptr = ptr;
+        SongStreamFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -135,6 +197,21 @@ export function get_instrument_at_cursor(source, cursor_byte_offset) {
     const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.get_instrument_at_cursor(ptr0, len0, val2);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
+/**
+ * Return the validated score and its editable source locations.
+ * @param {string} source
+ * @returns {any}
+ */
+export function inspect_song(source) {
+    const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.inspect_song(ptr0, len0);
     if (ret[2]) {
         throw takeFromExternrefTable0(ret[1]);
     }
@@ -294,6 +371,10 @@ function __wbg_get_imports() {
             const ret = Error(getStringFromWasm0(arg0, arg1));
             return ret;
         },
+        __wbg_Number_de2ab425d9b8b3e8: function(arg0) {
+            const ret = Number(arg0);
+            return ret;
+        },
         __wbg_String_8564e559799eccda: function(arg0, arg1) {
             const ret = String(arg1);
             const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -348,6 +429,9 @@ function __wbg_get_imports() {
     };
 }
 
+const SongDocumentFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_songdocument_free(ptr, 1));
 const SongStreamFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_songstream_free(ptr, 1));

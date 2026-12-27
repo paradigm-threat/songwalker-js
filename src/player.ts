@@ -7,6 +7,7 @@
 
 import {
     SongStream,
+    type SongDocument,
     render_song_wav,
     render_song_wav_with_presets,
     render_single_note,
@@ -81,12 +82,28 @@ export class SongPlayer {
 
     /** Compile a source score once and stream bounded PCM blocks from the Rust cursor. */
     async playSource(source: string, presetsJson = '[]'): Promise<void> {
+        return this.playStream(new SongStream(source, this.SAMPLE_RATE, presetsJson));
+    }
+
+    /** Hear the exact validated revision that the editor displays. */
+    async playDocument(document: SongDocument, presetsJson = '[]'): Promise<void> {
+        return this.playStream(document.stream(this.SAMPLE_RATE, presetsJson));
+    }
+
+    private async playStream(stream: SongStream): Promise<void> {
         this.stop();
         const request = this.request;
-        const ctx = this.audioContext();
-        if (ctx.state === 'suspended') await ctx.resume();
-        if (request !== this.request) return;
-        const stream = new SongStream(source, this.SAMPLE_RATE, presetsJson);
+        try {
+            const ctx = this.audioContext();
+            if (ctx.state === 'suspended') await ctx.resume();
+        } catch (error) {
+            stream.free();
+            throw error;
+        }
+        if (request !== this.request) {
+            stream.free();
+            return;
+        }
         this.stream = stream;
         this.durationSeconds = stream.frames / this.SAMPLE_RATE;
         this.bpm = stream.bpm;
