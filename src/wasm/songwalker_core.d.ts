@@ -2,6 +2,32 @@
 /* eslint-disable */
 
 /**
+ * The editor projection and playback stream share the same compiled source revision.
+ */
+export class SongDocument {
+    free(): void;
+    [Symbol.dispose](): void;
+    inspection(): any;
+    constructor(source: string);
+    stream(sample_rate: number, presets_json: string): SongStream;
+}
+
+/**
+ * Sample-clock transport for the live player. Only bounded stereo blocks cross the WASM boundary.
+ */
+export class SongStream {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(source: string, sample_rate: number, presets_json: string);
+    next_stereo(frames: number): Float32Array;
+    seek(frame: number): void;
+    readonly bpm: number;
+    readonly frames: number;
+    readonly position: number;
+    readonly tuning_hz: number;
+}
+
+/**
  * WASM-exposed: compile `.sw` source into a JSON event list (strict/editor mode).
  * Errors if a note plays before track.instrument is set.
  */
@@ -22,6 +48,11 @@ export function core_version(): string;
 export function get_instrument_at_cursor(source: string, cursor_byte_offset: number): any;
 
 /**
+ * Return the validated score and its editable source locations.
+ */
+export function inspect_song(source: string): any;
+
+/**
  * WASM-exposed: render a single note to mono f32 PCM samples.
  *
  * Used by the piano keyboard to preview notes with the instrument active
@@ -39,49 +70,47 @@ export function get_instrument_at_cursor(source: string, cursor_byte_offset: num
  */
 export function render_single_note(pitch: string, velocity: number, gate_beats: number, bpm: number, tuning_pitch: number, sample_rate: number, instrument_json: string, presets_json: string): Float32Array;
 
-/**
- * WASM-exposed: compile and render `.sw` source to mono f32 samples.
- * Returns the raw audio buffer for AudioWorklet playback.
- */
 export function render_song_samples(source: string, sample_rate: number): Float32Array;
 
-/**
- * WASM-exposed: compile and render `.sw` source to mono f32 samples
- * with loaded preset data for sampler-based instruments.
- *
- * `presets_json` is a JSON array of `WasmLoadedPreset` objects, each
- * containing the preset name and pre-decoded PCM zone data.
- */
 export function render_song_samples_with_presets(source: string, sample_rate: number, presets_json: string): Float32Array;
 
 /**
- * WASM-exposed: compile and render `.sw` source to a WAV byte array.
+ * Render a finite buffered WAV export for callers that explicitly request it.
  */
 export function render_song_wav(source: string, sample_rate: number): Uint8Array;
 
-/**
- * WASM-exposed: compile and render `.sw` source to a WAV byte array
- * with loaded preset data for sampler-based instruments.
- */
 export function render_song_wav_with_presets(source: string, sample_rate: number, presets_json: string): Uint8Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_songdocument_free: (a: number, b: number) => void;
+    readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
+    readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly render_song_wav: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_wav_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly songdocument_inspection: (a: number) => [number, number, number];
+    readonly songdocument_new: (a: number, b: number) => [number, number, number];
+    readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly songstream_bpm: (a: number) => number;
+    readonly songstream_frames: (a: number) => number;
+    readonly songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly songstream_next_stereo: (a: number, b: number) => [number, number];
+    readonly songstream_position: (a: number) => number;
+    readonly songstream_seek: (a: number, b: number) => void;
+    readonly songstream_tuning_hz: (a: number) => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 
