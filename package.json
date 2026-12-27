@@ -19,13 +19,13 @@
         "dist"
     ],
     "scripts": {
-        "build": "tsc && cp -r src/wasm dist/",
+        "build": "tsc && node -e \"require('node:fs').cpSync('src/wasm', 'dist/wasm', { recursive: true })\"",
         "test": "npm run build && node --test tests/*.test.mjs",
-        "prepublishOnly": "npm run build"
+        "prepare": "npm run build"
     },
     "repository": {
         "type": "git",
-        "url": "https://github.com/clevertree/songwalker-js"
+        "url": "https://gitlab.com/clevertree/songwalker-js"
     },
     "keywords": [
         "music",
