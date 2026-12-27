@@ -1,6 +1,61 @@
 /* @ts-self-types="./songwalker_core.d.ts" */
 
 /**
+ * The validated document calculates source ranges once. A drag then asks for small patches only.
+ */
+export class NoteMove {
+    static __wrap(ptr) {
+        const obj = Object.create(NoteMove.prototype);
+        obj.__wbg_ptr = ptr;
+        NoteMoveFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        NoteMoveFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_notemove_free(ptr, 0);
+    }
+    /**
+     * @param {number} delta
+     * @param {number} midi
+     * @returns {any}
+     */
+    exact(delta, midi) {
+        const ret = wasm.notemove_exact(this.__wbg_ptr, delta, midi);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {number} raw_delta
+     * @param {number} midi
+     * @returns {any}
+     */
+    preview(raw_delta, midi) {
+        const ret = wasm.notemove_preview(this.__wbg_ptr, raw_delta, midi);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {number} raw_delta
+     * @returns {number}
+     */
+    snapped_delta(raw_delta) {
+        const ret = wasm.notemove_snapped_delta(this.__wbg_ptr, raw_delta);
+        return ret;
+    }
+}
+if (Symbol.dispose) NoteMove.prototype[Symbol.dispose] = NoteMove.prototype.free;
+
+/**
  * The editor projection and playback stream share the same compiled source revision.
  */
 export class SongDocument {
@@ -37,6 +92,29 @@ export class SongDocument {
         this.__wbg_ptr = ret[0];
         SongDocumentFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * @param {number} event_index
+     * @returns {NoteMove}
+     */
+    note_move(event_index) {
+        const ret = wasm.songdocument_note_move(this.__wbg_ptr, event_index);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return NoteMove.__wrap(ret[0]);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    package_bytes() {
+        const ret = wasm.songdocument_package_bytes(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
     }
     /**
      * @param {number} sample_rate
@@ -89,6 +167,32 @@ export class SongStream {
     get frames() {
         const ret = wasm.songstream_frames(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * Replay a compiled score without evaluating its source on the receiver.
+     * @param {Uint8Array | number[]} bytes
+     * @param {number} sample_rate
+     * @param {string} presets_json
+     * @returns {SongStream}
+     */
+    static from_package(bytes, sample_rate, presets_json) {
+        const val3 = +sample_rate;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(presets_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.songstream_from_package(ptr0, len0, val3, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SongStream.__wrap(ret[0]);
     }
     /**
      * @param {string} source
@@ -212,6 +316,21 @@ export function inspect_song(source) {
     const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.inspect_song(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
+/**
+ * Read dependencies from a validated score package without running its source.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {any}
+ */
+export function inspect_song_package(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.inspect_song_package(ptr0, len0);
     if (ret[2]) {
         throw takeFromExternrefTable0(ret[1]);
     }
@@ -367,11 +486,11 @@ export function render_song_wav_with_presets(source, sample_rate, presets_json) 
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
-        __wbg_Error_562e9416b3d784fb: function(arg0, arg1) {
+        __wbg_Error_208446807d0d1e30: function(arg0, arg1) {
             const ret = Error(getStringFromWasm0(arg0, arg1));
             return ret;
         },
-        __wbg_Number_de2ab425d9b8b3e8: function(arg0) {
+        __wbg_Number_ff192a72a0dcdf6d: function(arg0) {
             const ret = Number(arg0);
             return ret;
         },
@@ -382,18 +501,18 @@ function __wbg_get_imports() {
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
             getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
-        __wbg___wbindgen_throw_a69a1cfc42edeaa0: function(arg0, arg1) {
+        __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_new_6c8302ee24a11b7b: function() {
-            const ret = new Object();
-            return ret;
-        },
-        __wbg_new_faf1c9a2329cf89c: function() {
+        __wbg_new_37eb45aaf5eeb820: function() {
             const ret = new Array();
             return ret;
         },
-        __wbg_set_7bc5962bc5c5e39a: function(arg0, arg1, arg2) {
+        __wbg_new_cd4348290afae586: function() {
+            const ret = new Object();
+            return ret;
+        },
+        __wbg_set_d2d33b52458e984a: function(arg0, arg1, arg2) {
             arg0[arg1 >>> 0] = arg2;
         },
         __wbg_set_e4b9a833d288759a: function(arg0, arg1, arg2) {
@@ -429,6 +548,9 @@ function __wbg_get_imports() {
     };
 }
 
+const NoteMoveFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_notemove_free(ptr, 1));
 const SongDocumentFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_songdocument_free(ptr, 1));
@@ -464,22 +586,6 @@ function getFloat32ArrayMemory0() {
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
-    if (len <= 12) {
-        const mem = getUint8ArrayMemory0();
-        const end = ptr + len;
-        let str = '';
-        let i = ptr;
-        for (; i + 4 <= end; i += 4) {
-            const a = mem[i], b = mem[i + 1], c = mem[i + 2], d = mem[i + 3];
-            if ((a | b | c | d) > 0x7F) break;
-            str += String.fromCharCode(a, b, c, d);
-        }
-        for (; i < end; i++) {
-            if (mem[i] > 0x7F) break;
-            str += String.fromCharCode(mem[i]);
-        }
-        if (i === end) return str;
-    }
     return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
@@ -489,6 +595,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passStringToWasm0(arg, malloc, realloc) {

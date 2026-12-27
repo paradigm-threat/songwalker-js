@@ -2,6 +2,18 @@
 /* eslint-disable */
 
 /**
+ * The validated document calculates source ranges once. A drag then asks for small patches only.
+ */
+export class NoteMove {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    exact(delta: number, midi: number): any;
+    preview(raw_delta: number, midi: number): any;
+    snapped_delta(raw_delta: number): number;
+}
+
+/**
  * The editor projection and playback stream share the same compiled source revision.
  */
 export class SongDocument {
@@ -9,6 +21,8 @@ export class SongDocument {
     [Symbol.dispose](): void;
     inspection(): any;
     constructor(source: string);
+    note_move(event_index: number): NoteMove;
+    package_bytes(): Uint8Array;
     stream(sample_rate: number, presets_json: string): SongStream;
 }
 
@@ -18,6 +32,10 @@ export class SongDocument {
 export class SongStream {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * Replay a compiled score without evaluating its source on the receiver.
+     */
+    static from_package(bytes: Uint8Array | number[], sample_rate: number, presets_json: string): SongStream;
     constructor(source: string, sample_rate: number, presets_json: string);
     next_stereo(frames: number): Float32Array;
     seek(frame: number): void;
@@ -53,6 +71,11 @@ export function get_instrument_at_cursor(source: string, cursor_byte_offset: num
 export function inspect_song(source: string): any;
 
 /**
+ * Read dependencies from a validated score package without running its source.
+ */
+export function inspect_song_package(bytes: Uint8Array | number[]): any;
+
+/**
  * WASM-exposed: render a single note to mono f32 PCM samples.
  *
  * Used by the piano keyboard to preview notes with the instrument active
@@ -85,12 +108,17 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_notemove_free: (a: number, b: number) => void;
     readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
     readonly inspect_song: (a: number, b: number) => [number, number, number];
+    readonly inspect_song_package: (a: number, b: number) => [number, number, number];
+    readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
+    readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
+    readonly notemove_snapped_delta: (a: number, b: number) => number;
     readonly render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
@@ -98,9 +126,12 @@ export interface InitOutput {
     readonly render_song_wav_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly songdocument_inspection: (a: number) => [number, number, number];
     readonly songdocument_new: (a: number, b: number) => [number, number, number];
+    readonly songdocument_note_move: (a: number, b: number) => [number, number, number];
+    readonly songdocument_package_bytes: (a: number) => [number, number, number, number];
     readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly songstream_bpm: (a: number) => number;
     readonly songstream_frames: (a: number) => number;
+    readonly songstream_from_package: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly songstream_next_stereo: (a: number, b: number) => [number, number];
     readonly songstream_position: (a: number) => number;

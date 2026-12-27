@@ -80,6 +80,12 @@ export class SongPlayer {
         return ctx;
     }
 
+    /** Open the audio context during the Play gesture, before sample I/O. */
+    async unlock(): Promise<void> {
+        const context = this.audioContext();
+        if (context.state === 'suspended') await context.resume();
+    }
+
     /** Compile a source score once and stream bounded PCM blocks from the Rust cursor. */
     async playSource(source: string, presetsJson = '[]'): Promise<void> {
         return this.playStream(new SongStream(source, this.SAMPLE_RATE, presetsJson));
@@ -90,7 +96,13 @@ export class SongPlayer {
         return this.playStream(document.stream(this.SAMPLE_RATE, presetsJson));
     }
 
-    private async playStream(stream: SongStream): Promise<void> {
+    /** Start at the host position without briefly playing from the start. */
+    async playPackage(bytes: Uint8Array, presetsJson: string, positionSeconds = 0): Promise<void> {
+        if (!Number.isFinite(positionSeconds)) throw new Error('Invalid Songwalker playback position');
+        return this.playStream(SongStream.from_package(bytes, this.SAMPLE_RATE, presetsJson), positionSeconds);
+    }
+
+    private async playStream(stream: SongStream, positionSeconds = 0): Promise<void> {
         this.stop();
         const request = this.request;
         try {
@@ -106,6 +118,7 @@ export class SongPlayer {
         }
         this.stream = stream;
         this.durationSeconds = stream.frames / this.SAMPLE_RATE;
+        this.offsetSeconds = Math.max(0, Math.min(positionSeconds, this.durationSeconds));
         this.bpm = stream.bpm;
         this.tuningHz = stream.tuning_hz;
         this.totalBeats = this.durationSeconds * this.bpm / 60;

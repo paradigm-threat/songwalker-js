@@ -153,12 +153,26 @@ export const completionItems: monaco.languages.CompletionItem[] = [
         detail: 'For loop',
     },
     {
+        label: 'rest',
+        kind: 13,
+        insertText: 'rest ${1:/4}',
+        insertTextRules: 4,
+        detail: 'Leave a rest in a track',
+    },
+    {
+        label: 'library',
+        kind: 3,
+        insertText: 'library("${1:Alias}", "${2:https://samples.example/index.json}", "${3:sha256}");',
+        insertTextRules: 4,
+        detail: 'Declare a pinned sample library',
+    },
+    {
         label: 'loadPreset',
         kind: 3, // Function
         insertText: 'loadPreset("${0}")',
         insertTextRules: 4,
         detail: 'Load an instrument preset by name',
-        documentation: 'Loads a preset from the catalog. Preset assets are preloaded at compile time.',
+        documentation: 'Loads a preset from the catalog. Preset assets are prepared before playback.',
     },
     {
         label: 'Oscillator',

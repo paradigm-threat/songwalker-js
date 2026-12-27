@@ -40,6 +40,16 @@ export {
     type LibraryInfo,
 } from './preset-loader.js';
 
+export { SongPresetPreparation } from './prepare-presets.js';
+export type {
+    InstrumentFallback,
+    PreparedSongPresets,
+    PresetLoadFallback,
+    PreparePresetOptions,
+    PresetSubstitution,
+} from './prepare-presets.js';
+export type { SampleLibrary } from './sample-assets.js';
+
 // ── Preset Browser UI ────────────────────────────────────
 export { PresetBrowser } from './preset-browser.js';
 
@@ -57,7 +67,9 @@ export {
 export {
     compile_song,
     inspect_song,
+    inspect_song_package,
     SongDocument,
+    NoteMove,
     SongStream,
     core_version,
     render_song_samples,

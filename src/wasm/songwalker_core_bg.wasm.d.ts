@@ -1,12 +1,17 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_notemove_free: (a: number, b: number) => void;
 export const __wbg_songdocument_free: (a: number, b: number) => void;
 export const __wbg_songstream_free: (a: number, b: number) => void;
 export const compile_song: (a: number, b: number) => [number, number, number];
 export const core_version: () => [number, number];
 export const get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
 export const inspect_song: (a: number, b: number) => [number, number, number];
+export const inspect_song_package: (a: number, b: number) => [number, number, number];
+export const notemove_exact: (a: number, b: number, c: number) => [number, number, number];
+export const notemove_preview: (a: number, b: number, c: number) => [number, number, number];
+export const notemove_snapped_delta: (a: number, b: number) => number;
 export const render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
 export const render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
 export const render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
@@ -14,9 +19,12 @@ export const render_song_wav: (a: number, b: number, c: number) => [number, numb
 export const render_song_wav_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const songdocument_inspection: (a: number) => [number, number, number];
 export const songdocument_new: (a: number, b: number) => [number, number, number];
+export const songdocument_note_move: (a: number, b: number) => [number, number, number];
+export const songdocument_package_bytes: (a: number) => [number, number, number, number];
 export const songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const songstream_bpm: (a: number) => number;
 export const songstream_frames: (a: number) => number;
+export const songstream_from_package: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
 export const songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
 export const songstream_next_stereo: (a: number, b: number) => [number, number];
 export const songstream_position: (a: number) => number;
