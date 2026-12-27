@@ -201,10 +201,12 @@ export function registerSongwalkerLanguage(monacoInstance: typeof monaco): void 
     monacoInstance.languages.registerCompletionItemProvider(LANGUAGE_ID, {
         provideCompletionItems: (model, position) => {
             const word = model.getWordUntilPosition(position);
+            const beforeWord = model.getLineContent(position.lineNumber).slice(0, word.startColumn - 1);
+            const qualifier = beforeWord.match(/\b(?:track|song)\.$/)?.[0] ?? '';
             const range = {
                 startLineNumber: position.lineNumber,
                 endLineNumber: position.lineNumber,
-                startColumn: word.startColumn,
+                startColumn: word.startColumn - qualifier.length,
                 endColumn: word.endColumn,
             };
             return {
