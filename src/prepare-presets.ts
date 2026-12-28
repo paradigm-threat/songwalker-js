@@ -58,6 +58,8 @@ interface SynthInstrument {
     highpass?: number;
     tremolo_rate?: number;
     tremolo_depth?: number;
+    vibrato_depth?: number;
+    filter_motion?: number;
     mixer?: number;
     attack?: number;
     decay?: number;
@@ -322,7 +324,11 @@ async function prepareInstrument(
         return { mode: 'layer', children: [await prepareSampler(node.config, loader, url, budget, signal)] };
     }
     if (node.type === 'oscillator') {
-        const { waveform, envelope, detune, mixer, partials, brightness, lowpass, highpass, tremolo_rate, tremolo_depth } = node.config;
+        const { waveform, envelope, detune, mixer, partials, brightness, lowpass, highpass, tremolo_rate,
+            tremolo_depth, vibrato_depth, filter_motion } = node.config;
+        if (filter_motion !== undefined && filter_motion > 0 && lowpass === undefined) {
+            throw new Error('Filter motion requires a low-pass cutoff');
+        }
         if (!['sine', 'triangle', 'sawtooth', 'square', 'additive'].includes(waveform)) throw new Error('Invalid oscillator waveform');
         if (waveform === 'additive' ? !Array.isArray(partials) || partials.length < 1 || partials.length > 16
             : partials !== undefined || brightness !== undefined) throw new Error('Invalid additive oscillator configuration');
@@ -336,6 +342,8 @@ async function prepareInstrument(
             ...(highpass !== undefined && { highpass: ranged(highpass, 20, 20_000, 'high-pass cutoff') }),
             ...(tremolo_rate !== undefined && { tremolo_rate: ranged(tremolo_rate, .01, 20, 'tremolo rate') }),
             ...(tremolo_depth !== undefined && { tremolo_depth: ranged(tremolo_depth, 0, 1, 'tremolo amount') }),
+            ...(vibrato_depth !== undefined && { vibrato_depth: ranged(vibrato_depth, 0, 100, 'vibrato cents') }),
+            ...(filter_motion !== undefined && { filter_motion: ranged(filter_motion, 0, 2, 'filter motion in octaves') }),
             ...prepareEnvelope(envelope),
         };
         return { mode: 'layer', children: [child] };

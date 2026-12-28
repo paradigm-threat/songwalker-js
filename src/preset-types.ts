@@ -66,6 +66,8 @@ export interface OscillatorConfig {
     highpass?: number;
     tremolo_rate?: number;
     tremolo_depth?: number;
+    vibrato_depth?: number;
+    filter_motion?: number;
     envelope?: ADSRConfig;
     detune?: number;
     mixer?: number;
