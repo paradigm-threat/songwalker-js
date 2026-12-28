@@ -2,6 +2,37 @@
 /* eslint-disable */
 
 /**
+ * The validated document calculates source ranges once. A drag then asks for small patches only.
+ */
+export class NoteMove {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    exact(delta: number, midi: number): any;
+    preview(raw_delta: number, midi: number): any;
+    snapped_delta(raw_delta: number): number;
+}
+
+export class SongArchive {
+    free(): void;
+    [Symbol.dispose](): void;
+    file(path: string): Uint8Array;
+    manifest_json(): string;
+    constructor(bytes: Uint8Array | number[]);
+    playback_source(entry_source?: string | null): string;
+    source(path: string): string;
+}
+
+export class SongArchiveBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    append(path: string, data: Uint8Array | number[], reference?: string | null, url?: string | null): void;
+    finish(): Uint8Array;
+    link(path: string, reference: string, url: string, sha256: string, size: number): void;
+    constructor(entry: string);
+}
+
+/**
  * The editor projection and playback stream share the same compiled source revision.
  */
 export class SongDocument {
@@ -9,6 +40,8 @@ export class SongDocument {
     [Symbol.dispose](): void;
     inspection(): any;
     constructor(source: string);
+    note_move(event_index: number): NoteMove;
+    package_bytes(): Uint8Array;
     stream(sample_rate: number, presets_json: string): SongStream;
 }
 
@@ -18,9 +51,29 @@ export class SongDocument {
 export class SongStream {
     free(): void;
     [Symbol.dispose](): void;
+    adopt_loop_monitor(prepared: SongStream): void;
+    /**
+     * Compile a revised schedule against the same prepared instrument assets.
+     */
+    edited_document(document: SongDocument): SongStream;
+    /**
+     * Replay a compiled score without evaluating its source on the receiver.
+     */
+    static from_package(bytes: Uint8Array | number[], sample_rate: number, presets_json: string): SongStream;
+    /**
+     * Prepare a checkpoint for a new loop mix without interrupting queued playback.
+     */
+    monitor_variant(): SongStream;
     constructor(source: string, sample_rate: number, presets_json: string);
     next_stereo(frames: number): Float32Array;
+    remember_loop_start(): void;
+    /**
+     * Call between cursors prepared from the same instrument assets.
+     */
+    reuse_earlier_state(previous: SongStream, frame: number): void;
     seek(frame: number): void;
+    seek_step(frame: number, budget: number): boolean;
+    set_monitor_mix(audition: boolean, placements: Uint32Array | number[], muted: Uint32Array | number[], backing: number): void;
     readonly bpm: number;
     readonly frames: number;
     readonly position: number;
@@ -51,6 +104,15 @@ export function get_instrument_at_cursor(source: string, cursor_byte_offset: num
  * Return the validated score and its editable source locations.
  */
 export function inspect_song(source: string): any;
+
+/**
+ * Read dependencies from a validated score package without running its source.
+ */
+export function inspect_song_package(bytes: Uint8Array | number[]): any;
+
+export function migrate_song_archive(bytes: Uint8Array | number[]): Uint8Array;
+
+export function migrate_song_source(source: string): string;
 
 /**
  * WASM-exposed: render a single note to mono f32 PCM samples.
@@ -85,26 +147,54 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_notemove_free: (a: number, b: number) => void;
+    readonly __wbg_songarchive_free: (a: number, b: number) => void;
+    readonly __wbg_songarchivebuilder_free: (a: number, b: number) => void;
     readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
     readonly inspect_song: (a: number, b: number) => [number, number, number];
+    readonly inspect_song_package: (a: number, b: number) => [number, number, number];
+    readonly migrate_song_archive: (a: number, b: number) => [number, number, number, number];
+    readonly migrate_song_source: (a: number, b: number) => [number, number, number, number];
+    readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
+    readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
+    readonly notemove_snapped_delta: (a: number, b: number) => number;
     readonly render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly render_song_wav: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_wav_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly songarchive_file: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly songarchive_manifest_json: (a: number) => [number, number];
+    readonly songarchive_new: (a: number, b: number) => [number, number, number];
+    readonly songarchive_playback_source: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly songarchive_source: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly songarchivebuilder_append: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly songarchivebuilder_finish: (a: number) => [number, number, number, number];
+    readonly songarchivebuilder_link: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly songarchivebuilder_new: (a: number, b: number) => number;
     readonly songdocument_inspection: (a: number) => [number, number, number];
     readonly songdocument_new: (a: number, b: number) => [number, number, number];
+    readonly songdocument_note_move: (a: number, b: number) => [number, number, number];
+    readonly songdocument_package_bytes: (a: number) => [number, number, number, number];
     readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly songstream_adopt_loop_monitor: (a: number, b: number) => void;
     readonly songstream_bpm: (a: number) => number;
+    readonly songstream_edited_document: (a: number, b: number) => [number, number, number];
     readonly songstream_frames: (a: number) => number;
+    readonly songstream_from_package: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly songstream_monitor_variant: (a: number) => number;
     readonly songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly songstream_next_stereo: (a: number, b: number) => [number, number];
     readonly songstream_position: (a: number) => number;
+    readonly songstream_remember_loop_start: (a: number) => void;
+    readonly songstream_reuse_earlier_state: (a: number, b: number, c: number) => void;
     readonly songstream_seek: (a: number, b: number) => void;
+    readonly songstream_seek_step: (a: number, b: number, c: number) => number;
+    readonly songstream_set_monitor_mix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly songstream_tuning_hz: (a: number) => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

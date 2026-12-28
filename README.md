@@ -75,6 +75,24 @@ monaco.editor.create(container, {
 - `render_song_samples` / `render_song_wav` — Render to audio
 - All preset types (`PresetDescriptor`, `PresetIndex`, etc.)
 
+### Track playback
+
+`SongDocument.inspection()` lists the placed calls and instrument bindings.
+Pass their indexes to `SongPlayer.playDocument` as monitoring options. A range
+uses song beats and may play once or repeat. The renderer retains the song
+clock and processes all voices through its normal mixer.
+
+```ts
+await player.playDocument(document, preparedPresets, {
+    range: { start: call.beat, end: call.end_beat, repeat: true },
+    mix: { placements: selectedLaneCalls, mutedInstruments: [], backing: 0 },
+});
+```
+
+Use `setMonitorMix()` to change the mix and `replaceDocument()` to apply a
+committed edit to the playing song. Prepare new assets first if its referenced
+presets or libraries have changed.
+
 ### Monaco (`songwalker-js/monaco`)
 
 - `registerSongwalkerLanguage()` — Register language with Monaco
@@ -94,3 +112,9 @@ MIT
 > *but when there is nothing left to take away."*
 >
 > — Antoine de Saint-Exupéry
+
+## Play a Songwalker archive
+
+After initializing the WASM engine, use `openSongArchive(bytes)` with a `Uint8Array` from a `.swa` download or file. Create a `SongDocument` from `archive.playbackSource()`, inspect its presets and libraries, and pass `archive.assetOptions(signal)` to `SongPresetPreparation.prepare()` together with those libraries. Then play the document with the prepared presets. The archive resolves embedded assets locally and verifies every linked asset against the manifest.
+
+Use `archive.source()` to retrieve the editable entry and `archive.save(editedSource)` to keep the archive's files and links while editing that entry. Free the archive and document when finished.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { SongPlayer } from '../dist/player.js';
-import { SongStream, initSync } from '../dist/wasm/songwalker_core.js';
+import { SongDocument, SongStream, initSync } from '../dist/wasm/songwalker_core.js';
 
 initSync({ module: readFileSync(new URL('../dist/wasm/songwalker_core_bg.wasm', import.meta.url)) });
 
@@ -44,6 +44,120 @@ const song = `
     tones();
     track tones() { [C4, E4]*8@4 4 }
 `;
+
+const routedSong = `
+    const shared = Oscillator({type: 'sine'});
+    const separate = Oscillator({type: 'sine'});
+    track.beatsPerMinute = 120;
+    verse(shared) 2;
+    verse(shared) 2;
+    chorus(separate) 2;
+    track verse(inst) { lead(inst) }
+    track chorus(inst) { lead(inst) }
+    track lead(inst) { track.instrument = inst; A4@1.5 2 }
+`;
+
+test('the song renderer carries shared instrument identity through nested calls', () => {
+    const doc = new SongDocument(routedSong);
+    const full = doc.stream(44100, '[]');
+    const muted = doc.stream(44100, '[]');
+    const audition = doc.stream(44100, '[]');
+    try {
+        const { origins, score, instruments } = doc.inspection();
+        const notes = origins.filter((_, index) => score.events[index].kind.Note);
+        assert.deepEqual(notes.map(note => instruments[note.instrument].name), ['shared', 'shared', 'separate']);
+        assert.deepEqual(notes.map(note => note.placement), [1, 3, 5]);
+        muted.set_monitor_mix(false, new Uint32Array(), Uint32Array.of(notes[0].instrument), 0);
+        audition.set_monitor_mix(true, Uint32Array.of(1, 3), new Uint32Array(), 0);
+        for (const frame of [0, 44100, 97020]) {
+            full.seek(frame); muted.seek(frame); audition.seek(frame);
+            const unfiltered = full.next_stereo(512);
+            assert.ok(unfiltered.some(value => value !== 0));
+            if (frame < 88200) {
+                assert.ok(muted.next_stereo(512).every(value => value === 0));
+                assert.deepEqual(audition.next_stereo(512), unfiltered);
+            } else {
+                assert.deepEqual(muted.next_stereo(512), unfiltered);
+                assert.ok(audition.next_stereo(512).every(value => value === 0));
+            }
+        }
+    } finally { full.free(); muted.free(); audition.free(); doc.free(); }
+});
+
+test('a call loop wraps at the exact sample and the edited score is heard at its song position', async () => {
+    const player = new SongPlayer();
+    const doc = new SongDocument(routedSong);
+    const revised = new SongDocument(routedSong.replace('A4@1.5', 'C5@1.5'));
+    const expected = doc.stream(44100, '[]');
+    const range = { start: 2, end: 2.0625, repeat: true };
+    const frames = Math.floor(range.end * 22050) - 44100;
+    const options = { range, mix: { placements: [1, 3] } };
+    try {
+        await player.playDocument(doc, '[]', options);
+        const context = TestAudioContext.latest;
+        const first = context.sources[0];
+        expected.set_monitor_mix(true, Uint32Array.of(1, 3), new Uint32Array(), 0);
+        expected.seek(44100);
+        const reference = expected.next_stereo(frames);
+        const buffer = first.buffer.getChannelData(0);
+        assert.equal(buffer.length, 4096);
+        assert.ok(reference.some(value => value !== 0));
+        for (let i = 0; i < buffer.length; i++) assert.equal(buffer[i], reference[(i % frames) * 2]);
+        context.currentTime = first.time + (frames + 30) / 44100;
+        assert.ok(Math.abs(player.positionSeconds - (44100 + 30) / 44100) < 1e-9);
+
+        const count = context.sources.length;
+        await player.replaceDocument(revised, options);
+        assert.ok(context.sources.length > count);
+        const note = revised.stream(44100, '[]');
+        try {
+            note.set_monitor_mix(true, Uint32Array.of(1, 3), new Uint32Array(), 0);
+            note.seek(44130);
+            const referenceEdited = note.next_stereo(128);
+            const latest = context.sources[count].buffer.getChannelData(0);
+            for (let i = 0; i < 128; i++) assert.equal(latest[i], referenceEdited[i * 2]);
+        } finally { note.free(); }
+    } finally { player.stop(); expected.free(); doc.free(); revised.free(); }
+});
+
+test('an edit beyond the queued audio keeps existing buffers and uses the new score on schedule', async () => {
+    const player = new SongPlayer();
+    const original = new SongDocument(routedSong);
+    const revised = new SongDocument(routedSong.replace('chorus(separate)', 'chorus(shared)'));
+    try {
+        await player.playDocument(original);
+        const context = TestAudioContext.latest;
+        const queued = [...context.sources];
+        context.currentTime = queued[0].time + 0.05;
+        const before = player.positionSeconds;
+        await player.replaceDocument(revised, {});
+        assert.equal(player.positionSeconds, before);
+        assert.ok(queued.every(node => !node.stopped));
+        assert.equal(context.sources.length, queued.length);
+    } finally { player.stop(); original.free(); revised.free(); }
+});
+
+test('changing the mix in a running loop keeps queued audio contiguous', async () => {
+    const doc = new SongDocument(routedSong);
+    const player = new SongPlayer();
+    const setInterval = window.setInterval;
+    let tick;
+    window.setInterval = callback => { tick = callback; return 1; };
+    try {
+        await player.playDocument(doc, '[]', { range: { start: 2, end: 2.125, repeat: true } });
+        const context = TestAudioContext.latest;
+        const queued = [...context.sources];
+        const muted = doc.inspection().instruments.findIndex(instrument => instrument.name === 'shared');
+        await player.setMonitorMix({ mutedInstruments: [muted] });
+        context.currentTime = queued[0].time + 0.22;
+        tick();
+        const last = queued.at(-1);
+        const next = context.sources[queued.length];
+        assert.equal(next.time, last.time + last.buffer.duration);
+        assert.ok(queued.every(source => !source.stopped));
+        assert.ok(context.sources.at(-1).buffer.getChannelData(0).every(sample => sample === 0));
+    } finally { window.setInterval = setInterval; player.stop(); doc.free(); }
+});
 
 test('bounded WASM PCM blocks are identical after seeking', () => {
     const first = new SongStream(song, 44100, '[]');

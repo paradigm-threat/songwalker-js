@@ -5,6 +5,8 @@
  * catalog entries, and the library index.
  */
 
+import type { InstrumentFallback } from './prepare-presets.js';
+
 // ── Preset Descriptor ────────────────────────────────────
 
 export type PresetCategory = 'synth' | 'sampler' | 'effect' | 'composite';
@@ -19,6 +21,8 @@ export interface PresetDescriptor {
     tuning?: TuningInfo;
     maxVoices?: number;        // Per-preset voice limit (default: 64)
     node: PresetNode;
+    graph?: PresetNode;
+    fallback?: InstrumentFallback;
 }
 
 export interface PresetMetadata {
@@ -42,7 +46,7 @@ export type PresetNode =
     | { type: 'oscillator'; config: OscillatorConfig }
     | { type: 'sampler'; config: SamplerConfig }
     | { type: 'effect'; effectType: string; params: Record<string, number> }
-    | { type: 'composite'; mode: CompositeMode; children: PresetNode[]; mixLevels?: number[] };
+    | { type: 'composite'; mode: CompositeMode; children: PresetNode[]; mixLevels?: number[]; splitPoints?: number[]; config?: { mixLevels?: number[]; splitPoints?: number[] } };
 
 export type WaveformType = 'sine' | 'square' | 'sawtooth' | 'triangle';
 
@@ -50,6 +54,7 @@ export interface OscillatorConfig {
     waveform: WaveformType;
     envelope?: ADSRConfig;
     detune?: number;
+    mixer?: number;
 }
 
 export type CompositeMode = 'layer' | 'split' | 'chain';
@@ -59,7 +64,9 @@ export type CompositeMode = 'layer' | 'split' | 'chain';
 export interface SamplerConfig {
     zones: SampleZone[];
     oneShot?: boolean;
+    isDrumKit?: boolean;
     defaultEnvelope?: ADSRConfig;
+    envelope?: ADSRConfig;
 }
 
 export interface SampleZone {
@@ -95,6 +102,7 @@ export interface LoopPoints {
 
 export type AudioReference =
     | { type: 'external'; path?: string; url?: string; sha256?: string; codec?: AudioCodec }
+    | { type: 'verified-sample'; origins: string[]; bytes: number; sha256: string; codec: AudioCodec }
     | { type: 'contentAddressed'; sha256: string; codec: AudioCodec }
     | { type: 'inlineFile'; data: string; codec: AudioCodec }       // base64
     | { type: 'inlinePcm'; data: string; sampleRate: number }       // base64

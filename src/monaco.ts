@@ -35,21 +35,6 @@ export const monarchTokens: monaco.languages.IMonarchLanguage = {
     defaultToken: '',
     ignoreCase: false,
 
-    keywords: ['track', 'const', 'let', 'for'],
-
-    notes: [
-        'C', 'D', 'E', 'F', 'G', 'A', 'B',
-    ],
-
-    drums: [
-        'Kick', 'Snare', 'HiHat', 'Crash', 'Ride', 'Tom',
-        'OpenHiHat', 'ClosedHiHat', 'Clap', 'Rimshot',
-    ],
-
-    operators: ['=', '+', '-', '*', '@', '/', '.', '<', '>'],
-
-    symbols: /[=><!~?:&|+\-*\/\^%@.]+/,
-
     tokenizer: {
         root: [
             // Comments
@@ -58,14 +43,12 @@ export const monarchTokens: monaco.languages.IMonarchLanguage = {
             // Note names: C3, Eb4, F#5, etc.
             [/[A-G][b#]?\d+/, 'variable.note'],
 
-            // Drum names
-            [/\b(Kick|Snare|HiHat|Crash|Ride|Tom|OpenHiHat|ClosedHiHat|Clap|Rimshot)\b/, 'variable.drum'],
+            // Property access must match before the standalone track keyword.
+            [/\b(track)(\.)([\w.]+)/, ['keyword', 'delimiter', 'variable.property']],
+            [/\b(song)(\.)([\w.]+)/, ['identifier', 'delimiter', 'variable.property']],
 
             // Keywords
             [/\b(track|const|let|for)\b/, 'keyword'],
-
-            // Property access: track.something
-            [/\b(track)\.([\w.]+)/, ['keyword', 'variable.property']],
 
             // Function/track calls: identifier followed by (
             [/[a-zA-Z_]\w*(?=\s*[\(*])/, 'entity.name.function'],
@@ -104,7 +87,6 @@ export const editorTheme: monaco.editor.IStandaloneThemeData = {
         { token: 'comment', foreground: '6c7086', fontStyle: 'italic' },
         { token: 'keyword', foreground: 'cba6f7', fontStyle: 'bold' },
         { token: 'variable.note', foreground: '89b4fa', fontStyle: 'bold' },
-        { token: 'variable.drum', foreground: 'fab387', fontStyle: 'bold' },
         { token: 'variable.property', foreground: '94e2d5' },
         { token: 'entity.name.function', foreground: '89dceb' },
         { token: 'number', foreground: 'fab387' },
@@ -129,10 +111,10 @@ export const editorTheme: monaco.editor.IStandaloneThemeData = {
     },
 };
 
-export const completionItems: monaco.languages.CompletionItem[] = [
+export const completionItems: Omit<monaco.languages.CompletionItem, 'range'>[] = [
     {
         label: 'track',
-        kind: 1, // Keyword
+        kind: 17, // Keyword
         insertText: 'track ${1:name}(${2:params}) {\n\t$0\n}',
         insertTextRules: 4, // InsertAsSnippet
         detail: 'Define a new track',
@@ -140,33 +122,40 @@ export const completionItems: monaco.languages.CompletionItem[] = [
     },
     {
         label: 'const',
-        kind: 1,
+        kind: 17,
         insertText: 'const ${1:name} = ${0};',
         insertTextRules: 4,
         detail: 'Declare a constant',
     },
     {
         label: 'for',
-        kind: 1,
+        kind: 17,
         insertText: 'for (let ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++) {\n\t$0\n}',
         insertTextRules: 4,
         detail: 'For loop',
     },
     {
+        label: 'library',
+        kind: 1, // Function
+        insertText: 'library("${1:Alias}", "${2:https://samples.example/index.json}", "${3:sha256}");',
+        insertTextRules: 4,
+        detail: 'Declare a pinned sample library',
+    },
+    {
         label: 'loadPreset',
-        kind: 3, // Function
+        kind: 1,
         insertText: 'loadPreset("${0}")',
         insertTextRules: 4,
         detail: 'Load an instrument preset by name',
-        documentation: 'Loads a preset from the catalog. Preset assets are preloaded at compile time.',
+        documentation: 'Loads a preset from the catalog. Preset assets are prepared before playback.',
     },
     {
         label: 'Oscillator',
-        kind: 3, // Function
+        kind: 1,
         insertText: "Oscillator({type: '${1|sine,square,sawtooth,triangle|}'})",
         insertTextRules: 4,
         detail: 'Create an oscillator instrument',
-        documentation: "Built-in oscillator preset. Options: type (waveform), attack, decay, sustain, release, detune, mixer.",
+        documentation: "Built-in oscillator preset. Options: type (waveform), attack, decay, sustain, release, detune, gain.",
     },
     {
         label: 'track.beatsPerMinute',
@@ -174,13 +163,6 @@ export const completionItems: monaco.languages.CompletionItem[] = [
         insertText: 'track.beatsPerMinute = ${1:120};',
         insertTextRules: 4,
         detail: 'Set the tempo in BPM',
-    },
-    {
-        label: 'track.duration',
-        kind: 9,
-        insertText: 'track.duration = ${1:1/4};',
-        insertTextRules: 4,
-        detail: 'Set the default step duration (deprecated, use track.noteLength)',
     },
     {
         label: 'track.noteLength',
@@ -197,13 +179,6 @@ export const completionItems: monaco.languages.CompletionItem[] = [
         detail: 'Set the track instrument',
     },
     {
-        label: 'track.effects',
-        kind: 9,
-        insertText: 'track.effects = [${0}];',
-        insertTextRules: 4,
-        detail: 'Set the track effects chain',
-    },
-    {
         label: 'song.endMode',
         kind: 9,
         insertText: "song.endMode = '${1|gate,release,tail|}';",
@@ -211,14 +186,14 @@ export const completionItems: monaco.languages.CompletionItem[] = [
         detail: "Set song end mode: 'gate', 'release', or 'tail'",
         documentation: "Controls output length. 'gate' = hard cut at last note-off, 'release' = wait for envelope release, 'tail' = wait for effects tail (default).",
     },
-] as any;
+];
 
 /**
  * Register the SongWalker language with Monaco.
  * Call this once after Monaco is loaded.
  */
 export function registerSongwalkerLanguage(monacoInstance: typeof monaco): void {
-    monacoInstance.languages.register({ id: LANGUAGE_ID });
+    monacoInstance.languages.register({ id: LANGUAGE_ID, extensions: ['.sw'] });
     monacoInstance.languages.setLanguageConfiguration(LANGUAGE_ID, languageConfig);
     monacoInstance.languages.setMonarchTokensProvider(LANGUAGE_ID, monarchTokens);
     monacoInstance.editor.defineTheme('songwalker-dark', editorTheme);
@@ -226,10 +201,12 @@ export function registerSongwalkerLanguage(monacoInstance: typeof monaco): void 
     monacoInstance.languages.registerCompletionItemProvider(LANGUAGE_ID, {
         provideCompletionItems: (model, position) => {
             const word = model.getWordUntilPosition(position);
+            const beforeWord = model.getLineContent(position.lineNumber).slice(0, word.startColumn - 1);
+            const qualifier = beforeWord.match(/\b(?:track|song)\.$/)?.[0] ?? '';
             const range = {
                 startLineNumber: position.lineNumber,
                 endLineNumber: position.lineNumber,
-                startColumn: word.startColumn,
+                startColumn: word.startColumn - qualifier.length,
                 endColumn: word.endColumn,
             };
             return {

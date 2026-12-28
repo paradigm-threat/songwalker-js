@@ -23,39 +23,9 @@ import type {
 
 import { unzipSync } from 'fflate';
 
-const ASSET_BYTES = 32 * 1024 * 1024;
-const CACHE_BYTES = 64 * 1024 * 1024;
-const DESCRIPTOR_BYTES = 2 * 1024 * 1024;
+import { ASSET_BYTES, DESCRIPTOR_BYTES, digestHex, fetchAsset, readAsset, type AssetReader } from './sample-assets.js';
 
-async function readAsset(response: Response, limit = ASSET_BYTES): Promise<ArrayBuffer> {
-    const size = Number(response.headers.get('Content-Length') ?? 0);
-    if (size > limit) throw new Error('Songwalker asset exceeds its download budget');
-    if (!response.body) throw new Error('Songwalker asset has no readable response body');
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    try {
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            length += value.byteLength;
-            if (length > limit) {
-                await reader.cancel().catch(() => {});
-                throw new Error('Songwalker asset exceeds its download budget');
-            }
-            chunks.push(value);
-        }
-    } finally {
-        reader.releaseLock();
-    }
-    const data = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-        data.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-    return data.buffer;
-}
+const CACHE_BYTES = 64 * 1024 * 1024;
 
 const pcmBytes = (buffer: AudioBuffer) => buffer.length * buffer.numberOfChannels * 4;
 const zipBytes = (entries: Map<string, Uint8Array>) =>
@@ -177,6 +147,9 @@ export interface LoadedSubIndex {
 export class PresetLoader {
     private readonly baseUrl: string;
 
+    private readonly indexUrl: string;
+    private readonly read: AssetReader;
+
     /** Root index (lazy-loaded) */
     private rootIndex: PresetIndex | null = null;
 
@@ -201,14 +174,24 @@ export class PresetLoader {
     /** AudioContext for decoding audio */
     private _audioContext: AudioContext | null = null;
 
-    constructor(baseUrl: string, options?: { presetCacheSize?: number; audioCacheSize?: number; archiveCacheSize?: number }) {
-        this.baseUrl = baseUrl.replace(/\/$/, ''); // trim trailing slash
+    constructor(baseUrl: string, options?: { presetCacheSize?: number; audioCacheSize?: number; archiveCacheSize?: number; indexUrl?: string; readAsset?: AssetReader }) {
+        const base = typeof globalThis.location === 'undefined' ? baseUrl : new URL(baseUrl, globalThis.location.href).href;
+        this.baseUrl = base.replace(/\/$/, ''); // trim trailing slash
+        this.indexUrl = options?.indexUrl ?? `${this.baseUrl}/index.json`;
+        this.read = options?.readAsset ?? fetchAsset;
         this.presetCache = new LRUCache(options?.presetCacheSize ?? 128);
         this.audioCache = new LRUCache(options?.audioCacheSize ?? 256, pcmBytes);
         this.archiveCache = new LRUCache(options?.archiveCacheSize ?? 32, zipBytes);
     }
 
     /** Set the AudioContext used for decoding audio samples. */
+    withAssetReader(readAsset: AssetReader): PresetLoader {
+        const loader = new PresetLoader(this.baseUrl, { indexUrl: this.indexUrl, readAsset });
+        const context = this.getAudioContext();
+        if (context) loader.setAudioContext(context);
+        return loader;
+    }
+
     setAudioContext(ctx: AudioContext): void {
         this._audioContext = ctx;
     }
@@ -218,20 +201,40 @@ export class PresetLoader {
         return this._audioContext;
     }
 
+    private async readIndex(url: string): Promise<PresetIndex> {
+        const index = JSON.parse(new TextDecoder().decode(await this.read(url, DESCRIPTOR_BYTES))) as PresetIndex;
+        if (index.format !== 'songwalker-index' || index.version !== 1 || !Array.isArray(index.entries)) {
+            throw new Error('Invalid Songwalker library index');
+        }
+        return index;
+    }
+
+    /** Resolve a direct preset or an explicitly named sub-index path. */
+    async loadIndexedPreset(name: string, indexUrl = this.indexUrl): Promise<{ preset: PresetDescriptor; presetUrl: string }> {
+        const parts = name.split('/');
+        if (parts.length > 5 || parts.some(part => !part)) throw new Error('Invalid indexed preset path');
+        let url = indexUrl;
+        let index = url === this.indexUrl ? await this.loadRootIndex() : await this.readIndex(url);
+        for (const part of parts.slice(0, -1)) {
+            const link = index.entries.find(entry => entry.type === 'index' && entry.name === part);
+            if (!link) throw new Error(`Sample sub-index not found: "${part}"`);
+            url = new URL(link.path, url).href;
+            index = await this.readIndex(url);
+        }
+        const entry = index.entries.find(entry => entry.type === 'preset' && entry.name === parts.at(-1));
+        if (!entry) throw new Error(`Sample preset not found: "${name}"`);
+        const presetUrl = new URL(entry.path, url).href;
+        return { preset: await this._fetchPreset(presetUrl, presetUrl), presetUrl };
+    }
+
     // ── Index Loading ────────────────────────────────────
 
     /** Load the root index from baseUrl/index.json */
     async loadRootIndex(): Promise<PresetIndex> {
         if (this.rootIndex) return this.rootIndex;
 
-        const url = `${this.baseUrl}/index.json`;
-        console.log(`[PresetLoader] Loading root index: ${url}`);
-        const resp = await fetch(url);
-        if (!resp.ok) {
-            console.error(`[PresetLoader] Root index fetch failed (${resp.status}): ${url}`);
-            throw new Error(`Failed to fetch root index: ${resp.status} ${url}`);
-        }
-        this.rootIndex = await resp.json() as PresetIndex;
+        const url = this.indexUrl;
+        this.rootIndex = await this.readIndex(url);
         return this.rootIndex;
     }
 
@@ -331,13 +334,7 @@ export class PresetLoader {
 
         const libUrl = `${this.baseUrl}/${libEntry.path}`;
         console.log(`[PresetLoader] Loading library: ${name} [${libUrl}]`);
-        const resp = await fetch(libUrl);
-        if (!resp.ok) {
-            console.error(`[PresetLoader] Library fetch failed (${resp.status}): ${libUrl}`);
-            throw new Error(`Failed to fetch library index: ${resp.status} ${libUrl}`);
-        }
-        const index = await resp.json() as PresetIndex;
-        console.log(`[PresetLoader] Loaded library: ${name} with ${index.entries.length} index entries`);
+        const index = await this.readIndex(libUrl);
         const baseUrl = dirOf(libUrl);
 
         const loaded: LoadedLibrary = { index, baseUrl };
@@ -423,11 +420,7 @@ export class PresetLoader {
         }
 
         const subUrl = `${lib.baseUrl}/${subEntry.path}`;
-        const resp = await fetch(subUrl);
-        if (!resp.ok) {
-            throw new Error(`Failed to fetch sub-index: ${resp.status} ${subUrl}`);
-        }
-        const index = await resp.json() as PresetIndex;
+        const index = await this.readIndex(subUrl);
         const baseUrl = dirOf(subUrl);
 
         const loaded: LoadedSubIndex = { index, baseUrl, libraryName };
@@ -696,11 +689,7 @@ export class PresetLoader {
             return this.presetCache.get(cacheKey)!;
         }
 
-        const resp = await fetch(url);
-        if (!resp.ok) {
-            throw new Error(`Failed to fetch preset: ${resp.status} ${url}`);
-        }
-        const preset = JSON.parse(new TextDecoder().decode(await readAsset(resp, DESCRIPTOR_BYTES))) as PresetDescriptor;
+        const preset = JSON.parse(new TextDecoder().decode(await this.read(url, DESCRIPTOR_BYTES))) as PresetDescriptor;
         this.presetCache.set(cacheKey, preset);
         return preset;
     }
@@ -721,51 +710,63 @@ export class PresetLoader {
         let arrayBuffer: ArrayBuffer;
 
         switch (ref_.type) {
+            case 'verified-sample': {
+                const { origins, bytes, sha256, codec } = ref_;
+                if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > ASSET_BYTES ||
+                    !/^[0-9a-f]{64}$/i.test(sha256) || origins.length < 1 || origins.length > 2) {
+                    throw new Error('Invalid verified sample descriptor');
+                }
+                const expected = sha256.toLowerCase();
+                cacheKey = `verified:${codec}:${bytes}:${expected}`;
+                const cached = this.audioCache.get(cacheKey);
+                if (cached) return cached;
+                for (const origin of origins) {
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), 30_000);
+                    try {
+                        const url = new URL(origin);
+                        if (url.protocol !== 'https:' || url.username || url.password) continue;
+                        const response = await fetch(url, { credentials: 'omit', redirect: 'error', signal: controller.signal });
+                        if (!response.ok) continue;
+                        const data = await readAsset(response, bytes);
+                        if (data.byteLength !== bytes) continue;
+                        if (await digestHex(data) !== expected) continue;
+                        const audio = await ctx.decodeAudioData(data);
+                        this.audioCache.set(cacheKey, audio);
+                        return audio;
+                    } catch {
+                        // Unavailable or invalid primary data can be replaced by a verified mirror.
+                    } finally {
+                        clearTimeout(timeout);
+                    }
+                }
+                throw new Error('No verified sample origin returned playable audio');
+            }
+
             case 'external': {
                 // Preset files may use either 'path' or 'url' for the sample location
                 const filePath = ref_.path ?? ref_.url;
                 if (!filePath) {
                     throw new Error('External audio reference has neither path nor url');
                 }
-                const sampleUrl = presetUrl
-                    ? `${dirOf(presetUrl)}/${filePath}`
-                    : `${this.baseUrl}/${filePath}`;
-                cacheKey = ref_.sha256 ?? sampleUrl;
-
-                if (this.audioCache.has(cacheKey)) {
-                    return this.audioCache.get(cacheKey)!;
-                }
-
-                console.log(`[PresetLoader] Fetching sample: ${sampleUrl}`);
-                const resp = await fetch(sampleUrl);
-                if (!resp.ok) {
-                    console.error(`[PresetLoader] Sample fetch failed (${resp.status}): ${sampleUrl}`);
-                    throw new Error(`Failed to fetch sample: ${resp.status} ${sampleUrl}`);
-                }
-                arrayBuffer = await readAsset(resp);
-                console.log(`[PresetLoader] Fetched sample: ${sampleUrl} [${arrayBuffer.byteLength} bytes]`);
+                const sampleUrl = new URL(filePath, presetUrl ?? `${this.baseUrl}/`).href;
+                cacheKey = ref_.sha256 ? `sha256:${ref_.sha256.toLowerCase()}` : sampleUrl;
+                if (this.audioCache.has(cacheKey)) return this.audioCache.get(cacheKey)!;
+                arrayBuffer = await this.read(sampleUrl, ASSET_BYTES, ref_.sha256);
                 break;
             }
 
             case 'contentAddressed': {
-                cacheKey = ref_.sha256;
-                if (this.audioCache.has(cacheKey)) {
-                    return this.audioCache.get(cacheKey)!;
-                }
+                if (!/^[a-f0-9]{64}$/i.test(ref_.sha256)) throw new Error('Invalid sample SHA-256 digest');
+                cacheKey = `sha256:${ref_.sha256.toLowerCase()}`;
+                if (this.audioCache.has(cacheKey)) return this.audioCache.get(cacheKey)!;
                 const sampleUrl = `${this.baseUrl}/samples/${ref_.sha256}.${ref_.codec}`;
-                console.log(`[PresetLoader] Fetching content-addressed sample: ${sampleUrl}`);
-                const resp = await fetch(sampleUrl);
-                if (!resp.ok) {
-                    console.error(`[PresetLoader] Content-addressed sample fetch failed (${resp.status}): ${sampleUrl}`);
-                    throw new Error(`Failed to fetch sample: ${resp.status} ${sampleUrl}`);
-                }
-                arrayBuffer = await readAsset(resp);
-                console.log(`[PresetLoader] Fetched content-addressed sample: ${sampleUrl} [${arrayBuffer.byteLength} bytes]`);
+                arrayBuffer = await this.read(sampleUrl, ASSET_BYTES, ref_.sha256);
                 break;
             }
 
             case 'inlineFile': {
-                cacheKey = `inline:${ref_.data.slice(0, 32)}`;
+                cacheKey = `inline:${await this.inlineAudioKey(ref_.data)}`;
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
                 }
@@ -780,7 +781,7 @@ export class PresetLoader {
             }
 
             case 'inlinePcm': {
-                cacheKey = `pcm:${ref_.data.slice(0, 32)}`;
+                cacheKey = `pcm:${ref_.sampleRate}:${await this.inlineAudioKey(ref_.data)}`;
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
                 }
@@ -803,9 +804,7 @@ export class PresetLoader {
 
             case 'archive': {
                 // Resolve archive ZIP URL relative to preset location
-                const archiveUrl = presetUrl
-                    ? `${dirOf(presetUrl)}/${ref_.archive}`
-                    : `${this.baseUrl}/${ref_.archive}`;
+                const archiveUrl = new URL(ref_.archive, presetUrl ?? `${this.baseUrl}/`).href;
                 cacheKey = `archive:${archiveUrl}:${ref_.entry}`;
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
@@ -830,6 +829,12 @@ export class PresetLoader {
         const decoded = await ctx.decodeAudioData(arrayBuffer);
         this.audioCache.set(cacheKey, decoded);
         return decoded;
+    }
+
+    private async inlineAudioKey(data: string): Promise<string> {
+        if (data.length > ASSET_BYTES * 4 / 3 + 4) throw new Error('Inline Songwalker audio exceeds its encoded size budget');
+        // The full digest avoids collisions between WAV files with matching headers.
+        return digestHex(new TextEncoder().encode(data).buffer);
     }
 
     /**
@@ -861,11 +866,7 @@ export class PresetLoader {
             return this.archiveCache.get(url)!;
         }
 
-        const resp = await fetch(url);
-        if (!resp.ok) {
-            throw new Error(`Failed to fetch archive: ${resp.status} ${url}`);
-        }
-        const zipData = new Uint8Array(await readAsset(resp));
+        const zipData = new Uint8Array(await this.read(url, ASSET_BYTES));
         let size = 0;
         let entriesCount = 0;
         const unzipped = unzipSync(zipData, { filter: (entry) => {
