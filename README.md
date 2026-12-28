@@ -21,11 +21,21 @@ await initWasm();
 // Create player and play a song
 const player = new SongPlayer();
 await player.playSource(`
+  const tone = Oscillator({ type: 'square' });
   track.beatsPerMinute = 120;
-  track.instrument = Oscillator({ type: 'square' });
-  C4 D4 E4 F4 G4
+
+  melody();
+
+  track melody() {
+    track.instrument = tone;
+    C4 D4 E4 F4 G4
+  }
 `);
 ```
+
+Declare instruments as named song-level constants and assign them at the start of
+the track that plays them. Pass an instrument as an argument when the same track
+function needs different sounds at different calls.
 
 ### Preset Loading
 
