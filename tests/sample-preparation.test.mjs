@@ -261,3 +261,45 @@ test('a linked archive sample loads verified bytes and remains subject to the ex
     archive.free();
     doc.free();
 });
+
+test('verified oscillator presets preserve pitch and filter modulation through the renderer', async t => {
+    const modulationPreset = (config) => json({
+        format: 'songwalker-preset', version: 1, name: 'Motif', category: 'oscillator',
+        node: { type: 'oscillator', config: { waveform: 'triangle', lowpass: 900, ...config } },
+    });
+    let current = modulationPreset({ tremolo_rate: 0.8, vibrato_depth: 35, filter_motion: 0.7 });
+    const bankIndex = () => json({
+        format: 'songwalker-index', version: 1, name: 'Bank',
+        entries: [{ type: 'preset', name: 'Motif', category: 'oscillator', path: 'motif.json' }],
+        integrity: { 'motif.json': digest(current) },
+    });
+    t.mock.method(globalThis, 'fetch', async url =>
+        new Response(String(url).endsWith('/motif.json') ? current : bankIndex()));
+    const prepareMotif = () => new SongPresetPreparation(new PresetLoader('https://legacy.test'))
+        .prepare(['Bank/Motif'], {
+            libraries: [{ alias: 'Bank', index: 'https://preset.test/index.json', sha256: digest(bankIndex()) }],
+            baseUrl,
+        });
+    const ready = await prepareMotif();
+    assert.deepEqual(ready.substitutions, []);
+    const data = JSON.parse(ready.json);
+    assert.equal(data[0].children[0].vibrato_depth, 35);
+    assert.equal(data[0].children[0].filter_motion, 0.7);
+    const source = 'const tone = loadPreset("Bank/Motif"); phrase(); track phrase() { track.instrument = tone; A4@1 1 }';
+    const modulated = new SongStream(source, 44100, ready.json);
+    delete data[0].children[0].vibrato_depth;
+    delete data[0].children[0].filter_motion;
+    const dry = new SongStream(source, 44100, json(data));
+    try {
+        modulated.seek(6000);
+        dry.seek(6000);
+        assert.notDeepEqual(modulated.next_stereo(128), dry.next_stereo(128));
+    } finally {
+        modulated.free();
+        dry.free();
+    }
+
+    current = modulationPreset({ lowpass: undefined, filter_motion: 0.7 });
+    const bad = await prepareMotif();
+    assert.match(bad.substitutions[0].reason, /requires a low-pass cutoff/i);
+});
