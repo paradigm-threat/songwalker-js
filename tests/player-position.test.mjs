@@ -227,3 +227,49 @@ test('a delayed audio resume cannot restart a stopped score', async () => {
     assert.equal(player.isPlaying, false);
     assert.equal(context.sources.length, count);
 });
+
+test('repeated seeks schedule only the last requested position and Stop cancels a pending seek', async () => {
+    const player = new SongPlayer();
+    await player.playSource(song);
+    const context = TestAudioContext.latest;
+    const queued = context.sources.length;
+    const first = player.seekToSeconds(0.75);
+    const latest = player.seekToSeconds(0.25);
+    await Promise.all([first, latest]);
+    assert.equal(player.positionSeconds, 0.25);
+    assert.ok(context.sources.length > queued);
+    const reference = new SongStream(song, 44100, '[]');
+    try {
+        reference.seek(11025);
+        const expected = reference.next_stereo(64);
+        const actual = context.sources[queued].buffer.getChannelData(0);
+        for (let i = 0; i < 64; i++) assert.equal(actual[i], expected[i * 2]);
+    } finally { reference.free(); }
+
+    const beforeStop = context.sources.length;
+    const pending = player.seekToSeconds(0.5);
+    player.stop();
+    await pending;
+    assert.equal(player.isPlaying, false);
+    assert.equal(context.sources.length, beforeStop);
+});
+
+test('an edit during a pending seek plays the revised score at the requested position', async () => {
+    const player = new SongPlayer();
+    const original = new SongDocument(routedSong);
+    const revised = new SongDocument(routedSong.replace('A4@1.5', 'C5@1.5'));
+    const reference = revised.stream(44100, '[]');
+    try {
+        await player.playDocument(original);
+        const context = TestAudioContext.latest;
+        const queued = context.sources.length;
+        const seek = player.seekToSeconds(1.25);
+        await Promise.all([seek, player.replaceDocument(revised, {})]);
+        assert.equal(player.isPlaying, true);
+        assert.equal(player.positionSeconds, 1.25);
+        reference.seek(55125);
+        const expected = reference.next_stereo(64);
+        const actual = context.sources[queued].buffer.getChannelData(0);
+        for (let i = 0; i < 64; i++) assert.equal(actual[i], expected[i * 2]);
+    } finally { player.stop(); original.free(); revised.free(); reference.free(); }
+});
