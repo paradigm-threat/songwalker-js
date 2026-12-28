@@ -52,6 +52,12 @@ interface SampledInstrument {
 interface SynthInstrument {
     type: 'oscillator';
     waveform: WaveformType;
+    partials?: number[];
+    brightness?: number;
+    lowpass?: number;
+    highpass?: number;
+    tremolo_rate?: number;
+    tremolo_depth?: number;
     mixer?: number;
     attack?: number;
     decay?: number;
@@ -316,12 +322,20 @@ async function prepareInstrument(
         return { mode: 'layer', children: [await prepareSampler(node.config, loader, url, budget, signal)] };
     }
     if (node.type === 'oscillator') {
-        const { waveform, envelope, detune, mixer } = node.config;
-        if (!['sine', 'triangle', 'sawtooth', 'square'].includes(waveform)) throw new Error('Invalid oscillator waveform');
+        const { waveform, envelope, detune, mixer, partials, brightness, lowpass, highpass, tremolo_rate, tremolo_depth } = node.config;
+        if (!['sine', 'triangle', 'sawtooth', 'square', 'additive'].includes(waveform)) throw new Error('Invalid oscillator waveform');
+        if (waveform === 'additive' ? !Array.isArray(partials) || partials.length < 1 || partials.length > 16
+            : partials !== undefined || brightness !== undefined) throw new Error('Invalid additive oscillator configuration');
         const child: SynthInstrument = {
             type: 'oscillator', waveform,
             ...(mixer !== undefined && { mixer: ranged(mixer, 0, 1, 'oscillator level') }),
             ...(detune !== undefined && { detune: ranged(detune, -1200, 1200, 'oscillator detune') }),
+            ...(partials && { partials: partials.map(level => ranged(level, 0, 1, 'partial gain')) }),
+            ...(brightness !== undefined && { brightness: ranged(brightness, 0, 1, 'brightness') }),
+            ...(lowpass !== undefined && { lowpass: ranged(lowpass, 20, 20_000, 'low-pass cutoff') }),
+            ...(highpass !== undefined && { highpass: ranged(highpass, 20, 20_000, 'high-pass cutoff') }),
+            ...(tremolo_rate !== undefined && { tremolo_rate: ranged(tremolo_rate, .01, 20, 'tremolo rate') }),
+            ...(tremolo_depth !== undefined && { tremolo_depth: ranged(tremolo_depth, 0, 1, 'tremolo amount') }),
             ...prepareEnvelope(envelope),
         };
         return { mode: 'layer', children: [child] };

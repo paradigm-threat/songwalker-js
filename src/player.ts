@@ -55,6 +55,7 @@ export class SongPlayer {
     private startTime = 0;
     private stateTimer: number | null = null;
     private playing = false;
+    private seeking = false;
     private rangeStart = 0;
     private rangeEnd = 0;
     private repeating = false;
@@ -100,7 +101,7 @@ export class SongPlayer {
     /** Open the audio context during the Play gesture, before sample I/O. */
     async unlock(): Promise<void> {
         const context = this.audioContext();
-        if (context.state === 'suspended') await context.resume();
+        if (context.state !== 'running' && context.state !== 'closed') await context.resume();
     }
 
     /** Compile a source score once and stream bounded PCM blocks from the Rust cursor. */
@@ -150,12 +151,12 @@ export class SongPlayer {
     /** Replace an edited score at the current song beat, reusing prepared instruments when possible. */
     async replaceDocument(document: SongDocument, options: SongPlaybackOptions, presetsJson?: string): Promise<void> {
         const previous = this.stream;
-        if (!this.playing || !previous) return;
+        if (!this.isPlaying || !previous) return;
         const startBeat = this.getCurrentBeat();
         const edited = presetsJson === undefined
             ? previous.edited_document(document)
             : document.stream(this.SAMPLE_RATE, presetsJson);
-        if (presetsJson === undefined && this.adoptWhileQueued(edited, previous, options)) return;
+        if (this.playing && presetsJson === undefined && this.adoptWhileQueued(edited, previous, options)) return;
         return this.playStream(edited, 0, { ...options, startBeat }, presetsJson === undefined ? previous : undefined);
     }
 
@@ -215,7 +216,7 @@ export class SongPlayer {
         const request = this.request;
         try {
             const ctx = this.audioContext();
-            if (ctx.state === 'suspended') await ctx.resume();
+            if (ctx.state !== 'running' && ctx.state !== 'closed') await ctx.resume();
             const targets = range?.repeat && begin < frame ? [begin, frame] : [frame];
             for (const target of targets) {
                 if (!await this.prepareSeek(stream, target, () => request === this.request)) break;
@@ -255,33 +256,50 @@ export class SongPlayer {
     pause(): void {
         this.request += 1;
         this.offsetSeconds = this.positionSeconds;
+        this.seeking = false;
         this.stopSources();
         this.emitState();
     }
 
     async resume(): Promise<void> {
-        if (!this.ctx || !this.stream || this.playing) return;
-        const request = ++this.request;
-        if (this.ctx.state === 'suspended') await this.ctx.resume();
-        if (request === this.request) this.startStream();
+        if (!this.ctx || !this.stream || this.isPlaying) return;
+        await this.prepareRestart();
     }
 
-    seekToSeconds(position: number): void {
+    async seekToSeconds(position: number): Promise<void> {
         if (!this.stream || !Number.isFinite(position)) return;
-        const playing = this.playing;
+        const shouldPlay = this.isPlaying;
         this.request += 1;
         this.stopSources();
         const frame = Math.round(position * this.SAMPLE_RATE);
         this.offsetSeconds = (this.repeating && (frame < this.rangeStart || frame >= this.rangeEnd)
             ? this.rangeStart : Math.max(this.rangeStart, Math.min(frame, this.rangeEnd))) / this.SAMPLE_RATE;
-        if (playing) this.startStream();
+        if (shouldPlay) await this.prepareRestart();
         else this.emitState();
+    }
+
+    private async prepareRestart(): Promise<void> {
+        const stream = this.stream!;
+        const request = ++this.request;
+        const current = () => request === this.request && stream === this.stream;
+        this.seeking = true;
+        try {
+            await this.unlock();
+            const frame = Math.round(this.offsetSeconds * this.SAMPLE_RATE);
+            if (await this.prepareSeek(stream, frame, current)) this.startStream();
+        } finally {
+            if (current() && this.seeking) {
+                this.seeking = false;
+                this.emitState();
+            }
+        }
     }
 
     stop(): void {
         this.request += 1;
         this.monitorGeneration += 1;
         this.monitorKey = '';
+        this.seeking = false;
         this.stopSources();
         this.offsetSeconds = 0;
         this.totalBeats = 0;
@@ -296,12 +314,12 @@ export class SongPlayer {
     }
 
     private startStream(): void {
+        this.seeking = false;
         if (!this.ctx || !this.stream || this.offsetSeconds >= this.rangeEnd / this.SAMPLE_RATE) {
             this.emitState();
             return;
         }
         const frame = Math.min(Math.round(this.offsetSeconds * this.SAMPLE_RATE), this.stream.frames);
-        this.stream.seek(frame);
         this.offsetSeconds = frame / this.SAMPLE_RATE;
         this.startTime = this.ctx.currentTime + 0.025;
         this.queuedUntil = this.startTime;
@@ -416,7 +434,7 @@ export class SongPlayer {
     }
 
     get isPlaying(): boolean {
-        return this.playing;
+        return this.playing || this.seeking;
     }
 
     get currentBPM(): number {

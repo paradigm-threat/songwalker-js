@@ -56,10 +56,16 @@ export type PresetNode =
     | { type: 'effect'; effectType: string; params: Record<string, number> }
     | { type: 'composite'; mode: CompositeMode; children: PresetNode[]; mixLevels?: number[]; splitPoints?: number[]; config?: { mixLevels?: number[]; splitPoints?: number[] } };
 
-export type WaveformType = 'sine' | 'square' | 'sawtooth' | 'triangle';
+export type WaveformType = 'sine' | 'square' | 'sawtooth' | 'triangle' | 'additive';
 
 export interface OscillatorConfig {
     waveform: WaveformType;
+    partials?: number[];
+    brightness?: number;
+    lowpass?: number;
+    highpass?: number;
+    tremolo_rate?: number;
+    tremolo_depth?: number;
     envelope?: ADSRConfig;
     detune?: number;
     mixer?: number;
