@@ -23,7 +23,7 @@ import type {
 
 import { unzipSync } from 'fflate';
 
-import { ASSET_BYTES, DESCRIPTOR_BYTES, digestHex, fetchAsset, type AssetReader } from './sample-assets.js';
+import { ASSET_BYTES, DESCRIPTOR_BYTES, digestHex, fetchAsset, readAsset, type AssetReader } from './sample-assets.js';
 
 const CACHE_BYTES = 64 * 1024 * 1024;
 
@@ -710,6 +710,39 @@ export class PresetLoader {
         let arrayBuffer: ArrayBuffer;
 
         switch (ref_.type) {
+            case 'verified-sample': {
+                const { origins, bytes, sha256, codec } = ref_;
+                if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > ASSET_BYTES ||
+                    !/^[0-9a-f]{64}$/i.test(sha256) || origins.length < 1 || origins.length > 2) {
+                    throw new Error('Invalid verified sample descriptor');
+                }
+                const expected = sha256.toLowerCase();
+                cacheKey = `verified:${codec}:${bytes}:${expected}`;
+                const cached = this.audioCache.get(cacheKey);
+                if (cached) return cached;
+                for (const origin of origins) {
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), 30_000);
+                    try {
+                        const url = new URL(origin);
+                        if (url.protocol !== 'https:' || url.username || url.password) continue;
+                        const response = await fetch(url, { credentials: 'omit', redirect: 'error', signal: controller.signal });
+                        if (!response.ok) continue;
+                        const data = await readAsset(response, bytes);
+                        if (data.byteLength !== bytes) continue;
+                        if (await digestHex(data) !== expected) continue;
+                        const audio = await ctx.decodeAudioData(data);
+                        this.audioCache.set(cacheKey, audio);
+                        return audio;
+                    } catch {
+                        // Unavailable or invalid primary data can be replaced by a verified mirror.
+                    } finally {
+                        clearTimeout(timeout);
+                    }
+                }
+                throw new Error('No verified sample origin returned playable audio');
+            }
+
             case 'external': {
                 // Preset files may use either 'path' or 'url' for the sample location
                 const filePath = ref_.path ?? ref_.url;
