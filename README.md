@@ -21,6 +21,7 @@ await initWasm();
 // Create player and play a song
 const player = new SongPlayer();
 await player.playSource(`
+  song.timing = "explicit";
   const tone = Oscillator({ type: 'square' });
   track.beatsPerMinute = 120;
 
@@ -28,7 +29,11 @@ await player.playSource(`
 
   track melody() {
     track.instrument = tone;
-    C4 D4 E4 F4 G4
+    C4 1
+    D4 1
+    E4 1
+    F4 1
+    G4
   }
 `);
 ```
@@ -36,6 +41,16 @@ await player.playSource(`
 Declare instruments as named song-level constants and assign them at the start of
 the track that plays them. Pass an instrument as an argument when the same track
 function needs different sounds at different calls.
+
+Explicit timing advances only on a wait or step. Independent notes written
+side by side sound together. A whitespace chord such as [C4 E4 G4]@1 shares a
+one-beat length. Use convert_song_timing or convert_archive_timing to make an
+explicit-timing copy of an older song. The original keeps its legacy timing.
+
+Kit descriptors can publish kitVoices with stable IDs, display labels, and MIDI
+triggers. suggestKitAliases creates an editable source mapping. previewKitUpgrade
+compares the existing and proposed presets by voice ID and reports changed samples
+or missing voices. The source mapping is saved with the pinned kit revision.
 
 ### Preset Loading
 

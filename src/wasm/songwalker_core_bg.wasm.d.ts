@@ -2,11 +2,14 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_notemove_free: (a: number, b: number) => void;
+export const __wbg_realtimesession_free: (a: number, b: number) => void;
 export const __wbg_songarchive_free: (a: number, b: number) => void;
 export const __wbg_songarchivebuilder_free: (a: number, b: number) => void;
 export const __wbg_songdocument_free: (a: number, b: number) => void;
 export const __wbg_songstream_free: (a: number, b: number) => void;
 export const compile_song: (a: number, b: number) => [number, number, number];
+export const convert_archive_timing: (a: number, b: number) => [number, number, number, number];
+export const convert_song_timing: (a: number, b: number) => [number, number, number, number];
 export const core_version: () => [number, number];
 export const get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
 export const inspect_song: (a: number, b: number) => [number, number, number];
@@ -16,6 +19,17 @@ export const migrate_song_source: (a: number, b: number) => [number, number, num
 export const notemove_exact: (a: number, b: number, c: number) => [number, number, number];
 export const notemove_preview: (a: number, b: number, c: number) => [number, number, number];
 export const notemove_snapped_delta: (a: number, b: number) => number;
+export const realtimesession_activeSong: (a: number) => [number, number];
+export const realtimesession_isFinished: (a: number) => number;
+export const realtimesession_loadSong: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const realtimesession_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+export const realtimesession_outputLength: (a: number) => number;
+export const realtimesession_playSong: (a: number, b: number, c: number) => number;
+export const realtimesession_playSongIfChanged: (a: number, b: number, c: number) => number;
+export const realtimesession_position: (a: number) => number;
+export const realtimesession_processBlock: (a: number, b: number) => [number, number];
+export const realtimesession_seek: (a: number, b: number) => void;
+export const realtimesession_setState: (a: number, b: number, c: number) => [number, number];
 export const render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
 export const render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
 export const render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];

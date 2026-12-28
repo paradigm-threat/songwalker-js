@@ -1,10 +1,11 @@
+import { validateKitBindings, type KitBinding } from './kit-voices.js';
 import { inspect_song_package } from './wasm/songwalker_core.js';
 import { PresetLoader } from './preset-loader.js';
 import type { ADSRConfig, PresetDescriptor, PresetNode, SamplerConfig, WaveformType } from './preset-types.js';
 import { pinnedAssets, SampleAssetCache, type AssetReader, type SampleLibrary } from './sample-assets.js';
 
 const MAX_PRESETS = 128;
-const MAX_PCM_FRAMES = 2_000_000;
+const MAX_PCM_FRAMES = 3_000_000;
 const MAX_ZONES = 128;
 
 export type PresetLoadFallback = 'tone' | 'sine' | 'require-sample';
@@ -17,6 +18,7 @@ export interface PresetSubstitution {
 
 export interface PreparePresetOptions {
     libraries?: SampleLibrary[];
+    kitBindings?: readonly KitBinding[];
     baseUrl?: string;
     readAsset?: AssetReader;
     fallback?: PresetLoadFallback;
@@ -104,13 +106,27 @@ export class SongPresetPreparation {
     constructor(private readonly defaultLoader: PresetLoader) { }
 
     async preparePackage(bytes: Uint8Array, options: Omit<PreparePresetOptions, 'libraries'> = {}): Promise<PreparedSongPresets> {
-        const dependencies: { required_presets: string[]; libraries: SampleLibrary[] } = inspect_song_package(bytes);
-        return this.prepare(dependencies.required_presets, { ...options, libraries: dependencies.libraries });
+        const dependencies: { required_presets: string[]; libraries: SampleLibrary[]; kit_bindings?: KitBinding[] } = inspect_song_package(bytes);
+        return this.prepare(dependencies.required_presets, { ...options, libraries: dependencies.libraries, kitBindings: dependencies.kit_bindings });
     }
 
     async describePreset(name: string, options: PreparePresetOptions = {}): Promise<PresetDescriptor> {
         const libraries = new Map((options.libraries ?? []).map(library => [library.alias, library]));
         return (await this.resolve(name, libraries, new Map(), options)).preset;
+    }
+
+    listLibraryPresets(library: SampleLibrary, path: readonly string[], options: PreparePresetOptions = {}) {
+        return this.pinnedLoader(library, options).listIndexedPresets(path);
+    }
+
+    private pinnedLoader(library: SampleLibrary, options: PreparePresetOptions) {
+        const baseUrl = options.baseUrl ?? globalThis.location?.href;
+        if (!baseUrl) throw new Error('No base URL for the song’s sample libraries');
+        const pinned = pinnedAssets(library, baseUrl, this.assets, options.signal, options.readAsset);
+        const loader = new PresetLoader(pinned.directory, { indexUrl: pinned.root, readAsset: pinned.read });
+        const context = this.defaultLoader.getAudioContext();
+        if (context) loader.setAudioContext(context);
+        return loader;
     }
 
     private async resolve(
@@ -131,12 +147,7 @@ export class SongPresetPreparation {
         }
         let loader = scoped.get(alias);
         if (!loader) {
-            const baseUrl = options.baseUrl ?? globalThis.location?.href;
-            if (!baseUrl) throw new Error('No base URL for the song’s sample libraries');
-            const pinned = pinnedAssets(library, baseUrl, this.assets, options.signal, options.readAsset);
-            loader = new PresetLoader(pinned.directory, { indexUrl: pinned.root, readAsset: pinned.read });
-            const context = this.defaultLoader.getAudioContext();
-            if (context) loader.setAudioContext(context);
+            loader = this.pinnedLoader(library, options);
             scoped.set(alias, loader);
         }
         return { ...await loader.loadIndexedPreset(name.slice(separator + 1)), loader };
@@ -166,13 +177,21 @@ export class SongPresetPreparation {
                 continue;
             }
             const startFrames = frames;
+            let mappingError: Error | undefined;
             try {
                 const { preset, presetUrl, loader } = await this.resolve(name, libraries, scoped, options);
                 presetFallback = preset.fallback;
+                try {
+                    validateKitBindings(preset, options.kitBindings?.filter(item => item.preset === name) ?? []);
+                } catch (error) {
+                    mappingError = error instanceof Error ? error : new Error(String(error));
+                    throw mappingError;
+                }
                 const plan = await prepareInstrument(preset.node ?? preset.graph, loader, presetUrl, budget, options.signal);
                 presets.push({ name, presetType: 'composite', ...plan });
             } catch (error) {
                 if (options.signal?.aborted) throw options.signal.reason;
+                if (mappingError) throw mappingError;
                 frames = startFrames;
                 let reason = error instanceof Error ? error.message : String(error);
                 const fallback = options.fallback ?? 'tone';
@@ -226,7 +245,7 @@ async function prepareSampler(
         if (keyRangeLow > keyRangeHigh) throw new Error('Invalid sample zone range');
         const rootNote = midi(zone.pitch.rootNote, 'zone root note');
         const fineTuneCents = ranged(zone.pitch.fineTuneCents ?? 0, -1200, 1200, 'sample tuning');
-        const buffer = await loader.decodeAudio(zone.audio, presetUrl);
+        const buffer = await loader.decodeAudio(zone.audio, presetUrl, sourceRate);
         if (signal?.aborted) throw signal.reason;
         budget(buffer.length);
         const loop = zone.loopPoints ?? zone.loop;
