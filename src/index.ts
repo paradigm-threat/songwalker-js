@@ -83,6 +83,8 @@ export {
     render_song_wav_with_presets,
     render_single_note,
     get_instrument_at_cursor,
+    convert_song_timing,
+    convert_archive_timing,
     migrate_song_archive,
     migrate_song_source,
     initSync,
@@ -94,3 +96,5 @@ export type {
     InitOutput,
     SyncInitInput,
 } from './wasm/songwalker_core.js';
+
+export { kitPitch, kitVoices, suggestKitAliases, previewKitUpgrade, validateKitBindings, type KitAlias, type KitBinding } from "./kit-voices.js";

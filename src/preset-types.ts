@@ -23,6 +23,14 @@ export interface PresetDescriptor {
     node: PresetNode;
     graph?: PresetNode;
     fallback?: InstrumentFallback;
+    kitVoices?: KitVoice[];
+}
+
+export interface KitVoice {
+    id: string;
+    note: number;
+    label?: string;
+    alias?: string;
 }
 
 export interface PresetMetadata {

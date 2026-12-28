@@ -13,6 +13,25 @@ export class NoteMove {
     snapped_delta(raw_delta: number): number;
 }
 
+/**
+ * Browser binding for the same transport used by native hosts.
+ */
+export class RealtimeSession {
+    free(): void;
+    [Symbol.dispose](): void;
+    activeSong(): string | undefined;
+    isFinished(): boolean;
+    loadSong(id: string, source: string): void;
+    constructor(source: string, sample_rate: number, presets_json: string);
+    outputLength(): number;
+    playSongIfChanged(key: string): boolean;
+    playSong(id: string): boolean;
+    position(): number;
+    processBlock(frames: number): Float32Array;
+    seek(frame: number): void;
+    setState(json: string): void;
+}
+
 export class SongArchive {
     free(): void;
     [Symbol.dispose](): void;
@@ -86,6 +105,10 @@ export class SongStream {
  */
 export function compile_song(source: string): any;
 
+export function convert_archive_timing(bytes: Uint8Array | number[]): Uint8Array;
+
+export function convert_song_timing(source: string): string;
+
 /**
  * WASM-exposed: return the songwalker-core version string.
  */
@@ -148,11 +171,14 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_notemove_free: (a: number, b: number) => void;
+    readonly __wbg_realtimesession_free: (a: number, b: number) => void;
     readonly __wbg_songarchive_free: (a: number, b: number) => void;
     readonly __wbg_songarchivebuilder_free: (a: number, b: number) => void;
     readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
+    readonly convert_archive_timing: (a: number, b: number) => [number, number, number, number];
+    readonly convert_song_timing: (a: number, b: number) => [number, number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
     readonly inspect_song: (a: number, b: number) => [number, number, number];
@@ -162,6 +188,17 @@ export interface InitOutput {
     readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_snapped_delta: (a: number, b: number) => number;
+    readonly realtimesession_activeSong: (a: number) => [number, number];
+    readonly realtimesession_isFinished: (a: number) => number;
+    readonly realtimesession_loadSong: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly realtimesession_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly realtimesession_outputLength: (a: number) => number;
+    readonly realtimesession_playSong: (a: number, b: number, c: number) => number;
+    readonly realtimesession_playSongIfChanged: (a: number, b: number, c: number) => number;
+    readonly realtimesession_position: (a: number) => number;
+    readonly realtimesession_processBlock: (a: number, b: number) => [number, number];
+    readonly realtimesession_seek: (a: number, b: number) => void;
+    readonly realtimesession_setState: (a: number, b: number, c: number) => [number, number];
     readonly render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];

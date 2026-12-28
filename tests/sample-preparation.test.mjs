@@ -98,6 +98,14 @@ test('matching mirror bytes are ready before playback and reused on a second sta
     song.free();
 });
 
+test('preset browsing reads the verified song index without decoding a sample', async t => {
+    const { calls, prep } = fixtures(t);
+    const entries = await prep.listLibraryPresets(libraries[0], [], { baseUrl });
+    assert.deepEqual(entries.map(entry => [entry.type, entry.name]), [['preset', 'Soft Choir']]);
+    assert.equal(calls.length, 2, 'only the primary and mirror indexes were requested');
+    await assert.rejects(prep.listLibraryPresets(libraries[0], ['Absent'], { baseUrl }), /No indexed folder/);
+});
+
 test('sample failure selects the instrument fallback before the stream begins', async t => {
     const { prep } = fixtures(t, true);
     const ready = await prep.prepare(['Choir/Soft Choir'], { libraries, baseUrl, fallback: 'require-sample' });
@@ -113,6 +121,33 @@ test('sample failure selects the instrument fallback before the stream begins', 
     assert.ok(Math.max(...pcm.map(Math.abs)) < 0.13);
     stream.free();
     song.free();
+});
+
+test('preset decoding keeps lower source rates and caches each decoded rate separately', async t => {
+    const rates = [];
+    class Decoder {
+        constructor(_channels, _frames, sampleRate) { this.sampleRate = sampleRate; }
+        async decodeAudioData(bytes) {
+            assert.deepEqual(new Uint8Array(bytes), sample);
+            rates.push(this.sampleRate);
+            return { sampleRate: this.sampleRate, length: 1, numberOfChannels: 1, getChannelData: () => new Float32Array(1) };
+        }
+    }
+    t.mock.method(globalThis, 'fetch', async () => new Response(sample));
+    const prior = Object.getOwnPropertyDescriptor(globalThis, 'OfflineAudioContext');
+    Object.defineProperty(globalThis, 'OfflineAudioContext', { value: Decoder, configurable: true });
+    t.after(() => {
+        if (prior) Object.defineProperty(globalThis, 'OfflineAudioContext', prior);
+        else delete globalThis.OfflineAudioContext;
+    });
+    const loader = new PresetLoader('https://catalog.test');
+    loader.setAudioContext(new Decoder(1, 1, 44_100));
+    const reference = { type: 'external', path: 'sample.wav', sha256: digest(sample), codec: 'wav' };
+    assert.equal((await loader.decodeAudio(reference, undefined, 22_050)).sampleRate, 22_050);
+    assert.equal((await loader.decodeAudio(reference)).sampleRate, 44_100);
+    assert.equal((await loader.decodeAudio(reference, undefined, 22_050)).sampleRate, 22_050);
+    assert.equal((await loader.decodeAudio(reference, undefined, 48_000)).sampleRate, 44_100);
+    assert.deepEqual(rates, [22_050, 44_100]);
 });
 
 test('a missing index uses settings and a canceled request never resolves as ready', async t => {

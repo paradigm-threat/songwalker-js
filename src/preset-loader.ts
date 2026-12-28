@@ -173,6 +173,7 @@ export class PresetLoader {
 
     /** AudioContext for decoding audio */
     private _audioContext: AudioContext | null = null;
+    private sampleDecoder?: OfflineAudioContext;
 
     constructor(baseUrl: string, options?: { presetCacheSize?: number; audioCacheSize?: number; archiveCacheSize?: number; indexUrl?: string; readAsset?: AssetReader }) {
         const base = typeof globalThis.location === 'undefined' ? baseUrl : new URL(baseUrl, globalThis.location.href).href;
@@ -236,6 +237,20 @@ export class PresetLoader {
         const url = this.indexUrl;
         this.rootIndex = await this.readIndex(url);
         return this.rootIndex;
+    }
+
+    /** Browse one level of a song's verified index using the same names used by loadIndexedPreset. */
+    async listIndexedPresets(path: readonly string[] = []): Promise<IndexEntry[]> {
+        if (path.length > 4 || path.some(part => !part || part.includes('/'))) throw new Error('Invalid indexed preset folder');
+        let url = this.indexUrl;
+        let index = await this.loadRootIndex();
+        for (const name of path) {
+            const entry = index.entries.find(item => item.type === 'index' && item.name === name);
+            if (!entry) throw new Error(`No indexed folder named ${name}`);
+            url = new URL(entry.path, url).href;
+            index = await this.readIndex(url);
+        }
+        return index.entries;
     }
 
     /** Get list of available libraries from root index (async) */
@@ -700,11 +715,19 @@ export class PresetLoader {
      * Decode an audio reference to an AudioBuffer.
      * Requires an AudioContext to be set via setAudioContext().
      */
-    async decodeAudio(ref_: AudioReference, presetUrl?: string): Promise<AudioBuffer> {
+    async decodeAudio(ref_: AudioReference, presetUrl?: string, sourceRate?: number): Promise<AudioBuffer> {
         const ctx = this._audioContext;
         if (!ctx) {
             throw new Error('AudioContext not set. Call setAudioContext() first.');
         }
+        const rate = Math.round(sourceRate ?? ctx.sampleRate);
+        // Preserve the source resolution instead of upsampling every preset zone before it crosses into WASM.
+        let decoder: BaseAudioContext = ctx;
+        if (rate >= 8000 && rate < ctx.sampleRate && typeof OfflineAudioContext !== 'undefined') {
+            if (this.sampleDecoder?.sampleRate !== rate) this.sampleDecoder = new OfflineAudioContext(1, 1, rate);
+            decoder = this.sampleDecoder;
+        }
+        const keyAtRate = (key: string) => `${decoder.sampleRate}:${key}`;
 
         let cacheKey: string;
         let arrayBuffer: ArrayBuffer;
@@ -717,7 +740,7 @@ export class PresetLoader {
                     throw new Error('Invalid verified sample descriptor');
                 }
                 const expected = sha256.toLowerCase();
-                cacheKey = `verified:${codec}:${bytes}:${expected}`;
+                cacheKey = keyAtRate(`verified:${codec}:${bytes}:${expected}`);
                 const cached = this.audioCache.get(cacheKey);
                 if (cached) return cached;
                 for (const origin of origins) {
@@ -731,7 +754,7 @@ export class PresetLoader {
                         const data = await readAsset(response, bytes);
                         if (data.byteLength !== bytes) continue;
                         if (await digestHex(data) !== expected) continue;
-                        const audio = await ctx.decodeAudioData(data);
+                        const audio = await decoder.decodeAudioData(data);
                         this.audioCache.set(cacheKey, audio);
                         return audio;
                     } catch {
@@ -750,7 +773,7 @@ export class PresetLoader {
                     throw new Error('External audio reference has neither path nor url');
                 }
                 const sampleUrl = new URL(filePath, presetUrl ?? `${this.baseUrl}/`).href;
-                cacheKey = ref_.sha256 ? `sha256:${ref_.sha256.toLowerCase()}` : sampleUrl;
+                cacheKey = keyAtRate(ref_.sha256 ? `sha256:${ref_.sha256.toLowerCase()}` : sampleUrl);
                 if (this.audioCache.has(cacheKey)) return this.audioCache.get(cacheKey)!;
                 arrayBuffer = await this.read(sampleUrl, ASSET_BYTES, ref_.sha256);
                 break;
@@ -758,7 +781,7 @@ export class PresetLoader {
 
             case 'contentAddressed': {
                 if (!/^[a-f0-9]{64}$/i.test(ref_.sha256)) throw new Error('Invalid sample SHA-256 digest');
-                cacheKey = `sha256:${ref_.sha256.toLowerCase()}`;
+                cacheKey = keyAtRate(`sha256:${ref_.sha256.toLowerCase()}`);
                 if (this.audioCache.has(cacheKey)) return this.audioCache.get(cacheKey)!;
                 const sampleUrl = `${this.baseUrl}/samples/${ref_.sha256}.${ref_.codec}`;
                 arrayBuffer = await this.read(sampleUrl, ASSET_BYTES, ref_.sha256);
@@ -766,7 +789,7 @@ export class PresetLoader {
             }
 
             case 'inlineFile': {
-                cacheKey = `inline:${await this.inlineAudioKey(ref_.data)}`;
+                cacheKey = keyAtRate(`inline:${await this.inlineAudioKey(ref_.data)}`);
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
                 }
@@ -805,7 +828,7 @@ export class PresetLoader {
             case 'archive': {
                 // Resolve archive ZIP URL relative to preset location
                 const archiveUrl = new URL(ref_.archive, presetUrl ?? `${this.baseUrl}/`).href;
-                cacheKey = `archive:${archiveUrl}:${ref_.entry}`;
+                cacheKey = keyAtRate(`archive:${archiveUrl}:${ref_.entry}`);
                 if (this.audioCache.has(cacheKey)) {
                     return this.audioCache.get(cacheKey)!;
                 }
@@ -826,7 +849,7 @@ export class PresetLoader {
             }
         }
 
-        const decoded = await ctx.decodeAudioData(arrayBuffer);
+        const decoded = await decoder.decodeAudioData(arrayBuffer);
         this.audioCache.set(cacheKey, decoded);
         return decoded;
     }
