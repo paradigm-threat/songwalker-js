@@ -98,6 +98,28 @@ test('matching mirror bytes are ready before playback and reused on a second sta
     song.free();
 });
 
+test('the packaged runtime leaves an unmapped sample key silent', () => {
+    const source = `
+        const sampler = loadPreset("Project/One Key");
+        song.beatsPerMinute = 120;
+        play(); track play() { track.instrument = sampler; B4@1 1 A4@1 1 }
+    `;
+    const sampleRate = 8000;
+    const samples = Array.from({ length: sampleRate }, (_, frame) => 0.3 * Math.sin(frame * 2 * Math.PI * 440 / sampleRate));
+    const prepared = [{
+        name: 'Project/One Key', isDrumKit: false,
+        zones: [{ keyRangeLow: 69, keyRangeHigh: 69, rootNote: 69, fineTuneCents: 0, sampleRate, samples }],
+    }];
+    const stream = new SongStream(source, sampleRate, json(prepared));
+    try {
+        assert.ok(stream.next_stereo(512).every(value => value === 0));
+        stream.seek(sampleRate / 2);
+        assert.ok(stream.next_stereo(512).some(value => Math.abs(value) > 0.01));
+    } finally {
+        stream.free();
+    }
+});
+
 test('copying a sampler uses verified library bytes and keeps the source pitch and loop metadata', async t => {
     const { calls, prep } = fixtures(t);
     const result = await prep.samplerForEditing('Choir/Soft Choir', { libraries, baseUrl });
