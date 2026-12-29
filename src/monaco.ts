@@ -41,7 +41,7 @@ export const monarchTokens: monaco.languages.IMonarchLanguage = {
             [/\/\/.*$/, 'comment'],
 
             // Note names: C3, Eb4, F#5, etc.
-            [/[A-G][b#]?\d+/, 'variable.note'],
+            [/\b[A-G][b#]?-?\d+\b/, 'variable.note'],
 
             // Property access must match before the standalone track keyword.
             [/\b(track)(\.)([\w.]+)/, ['keyword', 'delimiter', 'variable.property']],
@@ -69,6 +69,7 @@ export const monarchTokens: monaco.languages.IMonarchLanguage = {
             // Modifiers
             [/\*/, 'operator.velocity'],
             [/@/, 'operator.duration'],
+            [/\^/, 'operator.transpose'],
             [/\//, 'operator.slash'],
             [/\.\.?/, 'operator.dot'],
 
@@ -94,6 +95,7 @@ export const editorTheme: monaco.editor.IStandaloneThemeData = {
         { token: 'regexp', foreground: 'f5c2e7' },
         { token: 'operator.velocity', foreground: 'f9e2af' },
         { token: 'operator.duration', foreground: 'f9e2af' },
+        { token: 'operator.transpose', foreground: 'f9e2af' },
         { token: 'operator.slash', foreground: '6c7086' },
         { token: 'operator.dot', foreground: 'f9e2af' },
         { token: 'identifier', foreground: 'cdd6f4' },
@@ -133,6 +135,20 @@ export const completionItems: Omit<monaco.languages.CompletionItem, 'range'>[] =
         insertText: 'for (let ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++) {\n\t$0\n}',
         insertTextRules: 4,
         detail: 'For loop',
+    },
+    {
+        label: 'track.root',
+        kind: 9,
+        insertText: 'track.root = ${1:A4};',
+        insertTextRules: 4,
+        detail: 'Set the track’s written pitch',
+    },
+    {
+        label: 'track.transpose',
+        kind: 9,
+        insertText: 'track.transpose = ${1:target};',
+        insertTextRules: 4,
+        detail: 'Move the written root to a target pitch',
     },
     {
         label: 'library',
