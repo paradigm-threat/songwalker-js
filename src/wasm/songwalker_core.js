@@ -688,6 +688,140 @@ export function analyze_sample_pitch(samples, sample_rate) {
 }
 
 /**
+ * Cache key for one chip render after the file digest is known.
+ * @param {string} settings_json
+ * @param {string} digest
+ * @param {number} sample_rate
+ * @returns {string}
+ */
+export function chip_cache_key(settings_json, digest, sample_rate) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const val3 = +sample_rate;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(settings_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(digest, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.chip_cache_key(ptr0, len0, ptr1, len1, val3);
+        var ptr4 = ret[0];
+        var len4 = ret[1];
+        if (ret[3]) {
+            ptr4 = 0; len4 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred5_0 = ptr4;
+        deferred5_1 = len4;
+        return getStringFromWasm0(ptr4, len4);
+    } finally {
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
+ * Voice and sample names from an SPC or NSF snapshot.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {any}
+ */
+export function chip_inspect(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.chip_inspect(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
+/**
+ * Prepare a chip render that the core can build without the browser GME module.
+ * @param {string} settings_json
+ * @param {number} sample_rate
+ * @returns {string}
+ */
+export function chip_prepare(settings_json, sample_rate) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const val2 = +sample_rate;
+        const ptr0 = passStringToWasm0(settings_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.chip_prepare(ptr0, len0, val2);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Hold chip-file bytes so the next stream can read a prepared render.
+ * @param {string} name
+ * @param {Uint8Array | number[]} bytes
+ */
+export function chip_provide_file(name, bytes) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    wasm.chip_provide_file(ptr0, len0, ptr1, len1);
+}
+
+/**
+ * Register a browser-rendered stereo chip buffer under its cache key.
+ * @param {string} key
+ * @param {Float32Array | number[]} left
+ * @param {Float32Array | number[]} right
+ * @param {number} root_hz
+ * @param {boolean} pitched
+ * @param {number} loop_start
+ */
+export function chip_register_pcm(key, left, right, root_hz, pitched, loop_start) {
+    const val4 = +root_hz;
+    const val5 = +pitched;
+    const val6 = +loop_start;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passStringToWasm0(key, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF32ToWasm0(left, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF32ToWasm0(right, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.chip_register_pcm(ptr0, len0, ptr1, len1, ptr2, len2, val4, val5, val6);
+    if (ret[1]) {
+        throw takeFromExternrefTable0(ret[0]);
+    }
+}
+
+/**
  * WASM-exposed: compile `.sw` source into a JSON event list (strict/editor mode).
  * Errors if a note plays before track.instrument is set.
  * @param {string} source
@@ -916,6 +1050,15 @@ export function render_song_wav_with_presets(source, sample_rate, presets_json) 
     var v4 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v4;
+}
+
+/**
+ * Whether this engine can prepare Chip instruments from cached SPC or NSF renders.
+ * @returns {boolean}
+ */
+export function supports_chip_instrument() {
+    const ret = wasm.supports_chip_instrument();
+    return ret !== 0;
 }
 
 /**
