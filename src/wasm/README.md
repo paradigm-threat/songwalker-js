@@ -14,7 +14,7 @@ The compiler and audio engine are written in Rust, compiled to WebAssembly for t
 
 ```
 const synth = Oscillator({type: 'triangle'});
-track.beatsPerMinute = 140;
+song.beatsPerMinute = 140;
 
 melody(synth);
 
@@ -125,7 +125,7 @@ name();     // call the track
 
 ### Variables
 ```
-track.beatsPerMinute = 140;
+song.beatsPerMinute = 140;
 track.noteLength = 1/4;
 const synth = Oscillator({type: 'square', attack: 0.01, release: 0.2});
 ```

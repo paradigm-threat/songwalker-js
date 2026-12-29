@@ -26,7 +26,9 @@ test('the editor registers canonical Songwalker completions', () => {
     assert.ok(names.includes('track.noteLength'));
     assert.ok(names.includes('for'));
     assert.ok(!names.includes('track.duration'));
-    assert.ok(!names.includes('track.effects'));
+    assert.ok(names.includes('track.effects'));
+    assert.ok(names.includes('song.beatsPerMinute'));
+    assert.ok(!names.includes('song.trackState'));
     assert.ok(!names.includes('rest'));
     assert.deepEqual(suggestions.find(item => item.label === 'track.noteLength').range, {
         startLineNumber: 2, endLineNumber: 2, startColumn: 3, endColumn: 13,

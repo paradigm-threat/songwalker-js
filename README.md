@@ -21,9 +21,8 @@ await initWasm();
 // Create player and play a song
 const player = new SongPlayer();
 await player.playSource(`
-  song.timing = "explicit";
   const tone = Oscillator({ type: 'square' });
-  track.beatsPerMinute = 120;
+  song.beatsPerMinute = 120;
 
   melody();
 
@@ -44,8 +43,8 @@ function needs different sounds at different calls.
 
 Explicit timing advances only on a wait or step. Independent notes written
 side by side sound together. A whitespace chord such as [C4 E4 G4]@1 shares a
-one-beat length. Use convert_song_timing or convert_archive_timing to make an
-explicit-timing copy of an older song. The original keeps its legacy timing.
+one-beat length. A track can set its own tempo, tuning, and effects. The wait
+after a call uses the caller's tempo.
 
 Kit descriptors can publish kitVoices with stable IDs, display labels, and MIDI
 triggers. suggestKitAliases creates an editable source mapping. previewKitUpgrade

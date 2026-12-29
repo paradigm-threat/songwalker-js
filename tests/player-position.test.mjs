@@ -39,8 +39,8 @@ class TestAudioContext {
 globalThis.AudioContext = TestAudioContext;
 globalThis.window = { setInterval: () => 1, clearInterval: () => {} };
 const song = `
-    // track.beatsPerMinute = 11; was an old draft tempo
-    track.beatsPerMinute = 120;
+    // song.beatsPerMinute = 11; was an old draft tempo
+    song.beatsPerMinute = 120;
     tones();
     track tones() { [C4, E4]*8@4 4 }
 `;
@@ -48,7 +48,7 @@ const song = `
 const routedSong = `
     const shared = Oscillator({type: 'sine'});
     const separate = Oscillator({type: 'sine'});
-    track.beatsPerMinute = 120;
+    song.beatsPerMinute = 120;
     verse(shared) 2;
     verse(shared) 2;
     chorus(separate) 2;

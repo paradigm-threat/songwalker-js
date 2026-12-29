@@ -109,6 +109,7 @@ export interface VelocityRange {
 export interface ZonePitch {
     rootNote: number;     // MIDI 0-127
     fineTuneCents: number;
+    fixedPitch?: boolean;
 }
 
 export interface LoopPoints {
