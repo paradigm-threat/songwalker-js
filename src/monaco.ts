@@ -174,6 +174,14 @@ export const completionItems: Omit<monaco.languages.CompletionItem, 'range'>[] =
         documentation: 'Soft, bright, and robot are built-in starter voices. You can switch them, and their sound may change in future updates.',
     },
     {
+        label: 'Chip',
+        kind: 1,
+        insertText: "Chip({file: '${1:music/theme.spc}', mode: '${2|song,sample|}'})",
+        insertTextRules: 4,
+        detail: 'Play an SPC or NSF chip render',
+        documentation: 'Song mode plays the cached chip render. Sample mode plays one detected sample or voice at the written pitch.',
+    },
+    {
         label: 'Oscillator',
         kind: 1,
         insertText: "Oscillator({type: '${1|sine,square,sawtooth,triangle|}'})",

@@ -41,6 +41,7 @@ export {
 } from './preset-loader.js';
 
 export { SongPresetPreparation } from './prepare-presets.js';
+export { prepareChipRenders, inspectChipFile, type ChipSettings, type ChipFileReader } from './prepare-chips.js';
 export type {
     InstrumentFallback,
     PreparedSongPresets,
@@ -86,6 +87,12 @@ export {
     get_instrument_at_cursor,
     supports_single_timing_model,
     supports_vocal_instrument,
+    supports_chip_instrument,
+    chip_provide_file,
+    chip_register_pcm,
+    chip_cache_key,
+    chip_inspect,
+    chip_prepare,
     initSync,
     default as initWasm,
 } from './wasm/songwalker_core.js';

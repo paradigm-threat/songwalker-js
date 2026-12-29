@@ -12,6 +12,7 @@ import {
     render_song_wav_with_presets,
     render_single_note,
 } from './wasm/songwalker_core.js';
+import { prepareChipRenders, type ChipFileReader } from './prepare-chips.js';
 
 // ── Player State ───────────────────────────────────────────
 
@@ -104,14 +105,33 @@ export class SongPlayer {
         if (context.state !== 'running' && context.state !== 'closed') await context.resume();
     }
 
+    chipReader?: ChipFileReader;
+
     /** Compile a source score once and stream bounded PCM blocks from the Rust cursor. */
     async playSource(source: string, presetsJson = '[]'): Promise<void> {
+        await this.prepareChips(source);
         return this.playStream(new SongStream(source, this.SAMPLE_RATE, presetsJson));
     }
 
     /** Hear the exact validated revision that the editor displays. */
     async playDocument(document: SongDocument, presetsJson = '[]', options: SongPlaybackOptions = {}): Promise<void> {
+        await this.prepareChips(document.inspection());
         return this.playStream(document.stream(this.SAMPLE_RATE, presetsJson), 0, options);
+    }
+
+    private async prepareChips(source: string | unknown) {
+        const inspection = typeof source === 'string'
+            ? (await import('./wasm/songwalker_core.js')).inspect_song(source) as { score?: unknown }
+            : source as { score?: unknown };
+        const score = (inspection as { score?: { events?: unknown[] } }).score ?? inspection;
+        await prepareChipRenders(score as never, this.SAMPLE_RATE, this.chipReader ?? (async path => {
+            if (/^https:\/\//.test(path)) {
+                const response = await fetch(path);
+                if (!response.ok) throw new Error(`Could not download chip file ${path}`);
+                return new Uint8Array(await response.arrayBuffer());
+            }
+            throw new Error(`Chip file '${path}' is not prepared`);
+        }));
     }
 
     /** Change the contribution of already prepared voices at the next queued block. */
@@ -401,7 +421,8 @@ export class SongPlayer {
     }
 
     /** Export the current song as a WAV file download. */
-    exportWav(source: string, filename = 'song.wav', presetsJson?: string): void {
+    async exportWav(source: string, filename = 'song.wav', presetsJson?: string): Promise<void> {
+        await this.prepareChips(source);
         let wavBytes: Uint8Array;
         try {
             wavBytes = presetsJson

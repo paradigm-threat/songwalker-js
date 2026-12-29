@@ -105,6 +105,31 @@ export class SongStream {
 export function analyze_sample_pitch(samples: Float32Array | number[], sample_rate: number): Float64Array;
 
 /**
+ * Cache key for one chip render after the file digest is known.
+ */
+export function chip_cache_key(settings_json: string, digest: string, sample_rate: number): string;
+
+/**
+ * Voice and sample names from an SPC or NSF snapshot.
+ */
+export function chip_inspect(bytes: Uint8Array | number[]): any;
+
+/**
+ * Prepare a chip render that the core can build without the browser GME module.
+ */
+export function chip_prepare(settings_json: string, sample_rate: number): string;
+
+/**
+ * Hold chip-file bytes so the next stream can read a prepared render.
+ */
+export function chip_provide_file(name: string, bytes: Uint8Array | number[]): void;
+
+/**
+ * Register a browser-rendered stereo chip buffer under its cache key.
+ */
+export function chip_register_pcm(key: string, left: Float32Array | number[], right: Float32Array | number[], root_hz: number, pitched: boolean, loop_start: number): void;
+
+/**
  * WASM-exposed: compile `.sw` source into a JSON event list (strict/editor mode).
  * Errors if a note plays before track.instrument is set.
  */
@@ -164,6 +189,11 @@ export function render_song_wav(source: string, sample_rate: number): Uint8Array
 export function render_song_wav_with_presets(source: string, sample_rate: number, presets_json: string): Uint8Array;
 
 /**
+ * Whether this engine can prepare Chip instruments from cached SPC or NSF renders.
+ */
+export function supports_chip_instrument(): boolean;
+
+/**
  * A reader with this feature uses the single explicit timing grammar.
  */
 export function supports_single_timing_model(): boolean;
@@ -184,6 +214,11 @@ export interface InitOutput {
     readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly analyze_sample_pitch: (a: number, b: number, c: number) => [number, number];
+    readonly chip_cache_key: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly chip_inspect: (a: number, b: number) => [number, number, number];
+    readonly chip_prepare: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly chip_provide_file: (a: number, b: number, c: number, d: number) => void;
+    readonly chip_register_pcm: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
@@ -237,6 +272,7 @@ export interface InitOutput {
     readonly songstream_seek_step: (a: number, b: number, c: number) => number;
     readonly songstream_set_monitor_mix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly songstream_tuning_hz: (a: number) => number;
+    readonly supports_chip_instrument: () => number;
     readonly supports_single_timing_model: () => number;
     readonly supports_vocal_instrument: () => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
