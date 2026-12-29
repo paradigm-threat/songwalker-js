@@ -4,6 +4,7 @@ import {
     chip_prepare,
     chip_provide_file,
     chip_register_pcm,
+    chip_register_spc_peaks,
 } from './wasm/songwalker_core.js';
 
 export type ChipSettings = {
@@ -37,6 +38,9 @@ type ChipModule = {
     chip_voice_names: (ptr: number, len: number) => number;
     chip_render: (ptr: number, len: number, track: number, mute: number, accuracy: number, limit_ms: number) => number;
     chip_pcm_ptr: () => number;
+    chip_render_metered?: ChipModule['chip_render'];
+    chip_voice_peak_ptr?: () => number;
+    chip_voice_peak_count?: () => number;
 };
 
 let chipModule: Promise<ChipModule> | undefined;
@@ -79,16 +83,21 @@ function cacheStore() {
     });
 }
 
+type CachedRender = {
+    left: Float32Array; right: Float32Array; rootHz: number; pitched: boolean; loopStart: number;
+    voicePeaks?: Float32Array;
+};
+
 async function cacheGet(key: string) {
     const db = await cacheStore();
-    return new Promise<{ left: Float32Array; right: Float32Array; rootHz: number; pitched: boolean; loopStart: number } | undefined>((resolve, reject) => {
+    return new Promise<CachedRender | undefined>((resolve, reject) => {
         const request = db.transaction('renders').objectStore('renders').get(key);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
     });
 }
 
-async function cachePut(key: string, value: { left: Float32Array; right: Float32Array; rootHz: number; pitched: boolean; loopStart: number }) {
+async function cachePut(key: string, value: CachedRender) {
     const db = await cacheStore();
     await new Promise<void>((resolve, reject) => {
         const request = db.transaction('renders', 'readwrite').objectStore('renders').put(value, key);
@@ -200,6 +209,7 @@ export async function prepareChipRenders(
     score: { events?: Array<{ kind?: unknown }> },
     sampleRate: number,
     readFile: ChipFileReader,
+    meters = false,
 ) {
     const chips = new Map<string, ChipSettings>();
     for (const event of score.events ?? []) {
@@ -235,11 +245,14 @@ export async function prepareChipRenders(
         });
         const key = chip_cache_key(renderSettings, await digest(bytes), sampleRate);
         // PCM produced before rate selection moved into the synchronous render may be mislabeled.
-        const cacheKey = 'v2:' + key;
+        const isSpc = bytes.length >= 4 && bytes[0] === 0x53 && bytes[1] === 0x4e && bytes[2] === 0x45 && bytes[3] === 0x53;
+        const instrumentMeters = meters && isSpc;
+        const cacheKey = (instrumentMeters ? 'spc-peaks-v1:' : 'v2:') + key;
         const cached = await cacheGet(cacheKey).catch(() => undefined);
         if (cached) {
             chip_provide_file(settings.file, bytes);
             chip_register_pcm(key, cached.left, cached.right, cached.rootHz, cached.pitched, cached.loopStart);
+            if (instrumentMeters && cached.voicePeaks) chip_register_spc_peaks(key, cached.voicePeaks);
             continue;
         }
         if ((settings.mode ?? 'song') === 'sample' && (settings.sample ?? '').startsWith('srcn:')) {
@@ -265,12 +278,16 @@ export async function prepareChipRenders(
                 limit = 1500;
             }
         }
-        const frames = module.chip_render(
+        const render = instrumentMeters && module.chip_render_metered || module.chip_render;
+        const frames = render(
             ptr, bytes.length, settings.track ?? 1, mute,
             settings.enhance?.snesFilter ? 1 : 0, limit,
         );
         module.chip_dealloc(ptr, bytes.length);
         if (!frames) throw new Error(`Could not render chip file ${settings.file}`);
+        const peakCount = instrumentMeters ? module.chip_voice_peak_count?.() ?? 0 : 0;
+        const voicePeaks = peakCount && module.chip_voice_peak_ptr ?
+            new Float32Array(module.memory.buffer, module.chip_voice_peak_ptr(), peakCount * 8).slice() : undefined;
         const pcm = new Float32Array(module.memory.buffer, module.chip_pcm_ptr(), frames * 2);
         const left = new Float32Array(frames);
         const right = new Float32Array(frames);
@@ -282,7 +299,8 @@ export async function prepareChipRenders(
         const pitched = (settings.mode ?? 'song') === 'sample' && (settings.sample ?? '') !== 'Noise';
         chip_provide_file(settings.file, bytes);
         chip_register_pcm(key, left, right, 440, pitched, pitched ? 0 : -1);
-        await cachePut(cacheKey, { left, right, rootHz: 440, pitched, loopStart: pitched ? 0 : -1 }).catch(() => undefined);
+        if (voicePeaks) chip_register_spc_peaks(key, voicePeaks);
+        await cachePut(voicePeaks || !instrumentMeters ? cacheKey : 'v2:' + key, { left, right, rootHz: 440, pitched, loopStart: pitched ? 0 : -1, voicePeaks }).catch(() => undefined);
     }
 }
 

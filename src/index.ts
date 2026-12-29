@@ -78,6 +78,8 @@ export {
     NoteMove,
     SongStream,
     core_version,
+    instrument_editor_schema,
+    validate_instrument_editor,
     render_song_samples,
     analyze_sample_pitch,
     render_song_samples_with_presets,

@@ -20,6 +20,7 @@
     ],
     "scripts": {
         "build": "tsc && node -e \"require('node:fs').cpSync('src/wasm', 'dist/wasm', { recursive: true })\"",
+        "build:with-core": "bash scripts/build-core-runtime.sh",
         "test": "npm run build && node --test tests/*.test.mjs",
         "prepare": "npm run build"
     },

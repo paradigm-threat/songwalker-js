@@ -7,10 +7,12 @@
 
 import {
     SongStream,
+    MidiVoice,
     type SongDocument,
     render_song_wav,
     render_song_wav_with_presets,
     render_single_note,
+    render_note_stream,
 } from './wasm/songwalker_core.js';
 import { prepareChipRenders, type ChipFileReader } from './prepare-chips.js';
 
@@ -22,6 +24,8 @@ export interface PlayerState {
     totalBeats: number;
     bpm: number;
 }
+
+export type SpcVoiceFrame = { id: string; peaks: number[] };
 
 export type OnStateChange = (state: PlayerState) => void;
 
@@ -62,6 +66,14 @@ export class SongPlayer {
     private repeating = false;
     private monitorKey = '';
     private monitorGeneration = 0;
+    private readonly midiVoices = new Map<number, MidiVoice>();
+    private readonly midiTails: MidiVoice[] = [];
+    private readonly midiParameters = new Map<string, number>();
+    private readonly midiNodes = new Set<AudioBufferSourceNode>();
+    private midiTimer: number | undefined;
+    private previewGeneration = 0;
+    private previewInstance = 0;
+    private midiQueuedUntil = 0;
     private onStateChange: OnStateChange | null = null;
 
     /** The most recently queued audio block (left channel). Use the analyser for the audible waveform. */
@@ -69,7 +81,28 @@ export class SongPlayer {
 
     private readonly SAMPLE_RATE = 44100;
 
-    constructor() { }
+    private metering = false;
+    private readonly scheduledMeters: { start: number; end: number; voices: SpcVoiceFrame[] }[] = [];
+
+    constructor(private readonly contextOwner?: SongPlayer) { }
+
+    setMetering(active: boolean): void {
+        this.metering = active;
+        if (!active) this.scheduledMeters.length = 0;
+    }
+
+    getSpcVoiceFrames(): SpcVoiceFrame[] {
+        const now = this.ctx?.currentTime;
+        if (now === undefined) return [];
+        for (let i = this.scheduledMeters.length - 1; i >= 0; --i) {
+            if (this.scheduledMeters[i].end <= now) this.scheduledMeters.splice(i, 1);
+        }
+        return this.scheduledMeters.filter(frame => frame.start <= now).flatMap(frame => frame.voices);
+    }
+
+    get isAuditioning(): boolean {
+        return this.midiNodes.size > 0;
+    }
 
     /** Register a callback for state changes. */
     onState(cb: OnStateChange): void {
@@ -88,7 +121,7 @@ export class SongPlayer {
 
     private audioContext(): AudioContext {
         if (this.ctx) return this.ctx;
-        const ctx = new AudioContext({ sampleRate: this.SAMPLE_RATE });
+        const ctx = this.contextOwner?.audioContext() ?? new AudioContext({ sampleRate: this.SAMPLE_RATE });
         this.analyser = ctx.createAnalyser();
         this.analyser.fftSize = 2048;
         this.analyser.smoothingTimeConstant = 0.8;
@@ -131,7 +164,7 @@ export class SongPlayer {
                 return new Uint8Array(await response.arrayBuffer());
             }
             throw new Error(`Chip file '${path}' is not prepared`);
-        }));
+        }), this.metering);
     }
 
     /** Change the contribution of already prepared voices at the next queued block. */
@@ -370,14 +403,21 @@ export class SongPlayer {
                     stream.remember_loop_start();
                 }
                 const start = stream.position;
-                const samples = stream.next_stereo(Math.min(count - written, this.rangeEnd - start));
+                const window = this.metering ? Math.ceil(this.SAMPLE_RATE / 50) : count;
+                const samples = stream.next_stereo(Math.min(window, count - written, this.rangeEnd - start));
                 const frames = samples.length / 2;
                 for (let i = 0; i < frames; i++) {
                     left[written + i] = samples[i * 2];
                     right[written + i] = samples[i * 2 + 1];
                 }
+                if (this.metering && frames) {
+                    const time = this.queuedUntil + written / this.SAMPLE_RATE;
+                    while (this.scheduledMeters[0]?.end <= now) this.scheduledMeters.shift();
+                    const voices = JSON.parse(stream.spc_voice_peaks()) as SpcVoiceFrame[];
+                    if (voices.length) this.scheduledMeters.push({ start: time, end: time + frames / this.SAMPLE_RATE, voices });
+                }
                 // Repeating a complete short call returns to the exact same checkpoint each pass.
-                if (start === this.rangeStart && this.repeating && stream.position === this.rangeEnd) {
+                if (!this.metering && start === this.rangeStart && this.repeating && stream.position === this.rangeEnd) {
                     while (written + 2 * frames <= count) {
                         left.copyWithin(written + frames, written, written + frames);
                         right.copyWithin(written + frames, written, written + frames);
@@ -407,6 +447,7 @@ export class SongPlayer {
     }
 
     private stopSources(): void {
+        this.scheduledMeters.length = 0;
         this.playing = false;
         for (const node of this.nodes) {
             node.onended = null;
@@ -466,21 +507,131 @@ export class SongPlayer {
         return this.totalBeats;
     }
 
+    /** Audition a held MIDI key on the shared oscillator and filter engine. */
+    midiNote(pitch: number, spelling: string, velocity: number, instrumentJson: string, tuning = this.tuningHz): void {
+        const audio = this.audioContext();
+        if (audio.state !== 'running') void audio.resume().catch(() => {});
+        this.releaseMidiNote(pitch);
+        if (this.midiVoices.size >= 32) return;
+        const voice = new MidiVoice(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson);
+        for (const [name, value] of this.midiParameters) voice.set_parameter(name, value);
+        this.midiVoices.set(pitch, voice);
+        if (this.midiTimer === undefined) {
+            this.midiQueuedUntil = audio.currentTime;
+            this.midiTimer = window.setInterval(() => this.queueMidi(), 8);
+        }
+        this.queueMidi();
+    }
+
+    releaseMidiNote(pitch: number): void {
+        const voice = this.midiVoices.get(pitch);
+        if (!voice) return;
+        this.midiVoices.delete(pitch);
+        voice.release();
+        if (this.midiTails.length >= 32) this.midiTails.shift()?.free();
+        this.midiTails.push(voice);
+    }
+
+    setMidiParameter(placements: number[], name: string, value: number): void {
+        this.midiParameters.set(name, value);
+        for (const voice of [...this.midiVoices.values(), ...this.midiTails]) voice.set_parameter(name, value);
+        this.stream?.set_live_parameter(Uint32Array.from(placements), name, value);
+    }
+
+    clearMidiParameters(): void {
+        for (const [name] of this.midiParameters) {
+            const value = ({ volume: 1, expression: 1, pitchBend: 0 } as Record<string, number>)[name];
+            for (const voice of [...this.midiVoices.values(), ...this.midiTails]) {
+                if (value !== undefined) voice.set_parameter(name, value);
+                else voice.clear_parameter(name);
+            }
+        }
+        this.midiParameters.clear();
+        this.stream?.clear_live_parameters();
+    }
+
+    private queueMidi(): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running') return;
+        const voices = [...this.midiVoices.values(), ...this.midiTails];
+        if (!voices.length) {
+            window.clearInterval(this.midiTimer);
+            this.midiTimer = undefined;
+            return;
+        }
+        const now = ctx.currentTime;
+        this.midiQueuedUntil = Math.max(this.midiQueuedUntil, now + 0.004);
+        while (this.midiQueuedUntil < now + 0.025) {
+            const buffer = ctx.createBuffer(1, 256, this.SAMPLE_RATE);
+            const output = buffer.getChannelData(0);
+            for (const voice of voices) {
+                const data = voice.render(output.length);
+                for (let index = 0; index < output.length; index++) output[index] += data[index] * 0.35;
+            }
+            for (let index = 0; index < output.length; index++) output[index] = Math.tanh(output[index]);
+            const node = ctx.createBufferSource();
+            node.buffer = buffer;
+            node.connect(this.gainNode!);
+            this.midiNodes.add(node);
+            node.onended = () => { this.midiNodes.delete(node); node.disconnect(); };
+            node.start(this.midiQueuedUntil);
+            this.midiQueuedUntil += buffer.duration;
+        }
+        for (let index = this.midiTails.length - 1; index >= 0; index--) {
+            if (this.midiTails[index].finished) this.midiTails.splice(index, 1)[0].free();
+        }
+    }
+
+    clearNotePreview(): void {
+        this.scheduledMeters.length = 0;
+        this.previewGeneration++;
+        window.clearInterval(this.midiTimer);
+        this.midiTimer = undefined;
+        for (const voice of this.midiVoices.values()) voice.free();
+        for (const voice of this.midiTails) voice.free();
+        this.midiVoices.clear();
+        this.midiTails.length = 0;
+        this.clearMidiParameters();
+        for (const node of this.midiNodes) {
+            node.onended = null;
+            node.stop();
+            node.disconnect();
+        }
+        this.midiNodes.clear();
+    }
+
     /** Play a single preview note using the WASM engine. */
-    async playNote(pitch: string, velocity: number, instrumentJson: string, presetsJson?: string): Promise<void> {
+    async playNote(pitch: string, velocity: number, instrumentJson: string, presetsJson?: string,
+        tuning = this.tuningHz): Promise<void> {
+        const generation = this.previewGeneration;
         const ctx = this.audioContext();
         if (ctx.state === 'suspended') await ctx.resume();
+        if (generation !== this.previewGeneration) return;
 
-        const samples = render_single_note(
-            pitch,
-            velocity,
-            0.5, // gate duration in beats
-            this.bpm,
-            this.tuningHz,
-            this.SAMPLE_RATE,
-            instrumentJson,
-            presetsJson || "[]"
-        );
+        const parameters = [pitch, velocity, 0.5, this.bpm, tuning,
+            this.SAMPLE_RATE, instrumentJson, presetsJson || '[]'] as const;
+        let samples: Float32Array;
+        const timeline: { offset: number; frames: number; voices: SpcVoiceFrame[] }[] = [];
+        if (this.metering && JSON.parse(instrumentJson).chip) {
+            const stream = render_note_stream(...parameters);
+            try {
+                const instance = this.previewInstance++;
+                samples = new Float32Array(stream.frames);
+                for (let offset = 0; offset < samples.length;) {
+                    const chunk = stream.next_mono(Math.ceil(this.SAMPLE_RATE / 50));
+                    if (!chunk.length) break;
+                    samples.set(chunk, offset);
+                    const voices = (JSON.parse(stream.spc_voice_peaks()) as SpcVoiceFrame[])
+                        .map(voice => ({ ...voice, id: instance + ':' + voice.id }));
+                    if (voices.length) timeline.push({ offset, frames: chunk.length, voices });
+                    offset += chunk.length;
+                }
+            } finally {
+                stream.free();
+            }
+        } else {
+            samples = render_single_note(...parameters);
+        }
 
         if (samples.length === 0) {
             console.warn(`[SongPlayer] Rendered 0 samples for preview: ${pitch}`);
@@ -494,7 +645,18 @@ export class SongPlayer {
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.connect(this.gainNode!);
-        source.start();
+        this.midiNodes.add(source);
+        source.onended = () => { this.midiNodes.delete(source); source.disconnect(); };
+        const start = ctx.currentTime;
+        source.start(start);
+        for (const frame of timeline) {
+            this.scheduledMeters.push({
+                start: start + frame.offset / this.SAMPLE_RATE,
+                end: start + (frame.offset + frame.frames) / this.SAMPLE_RATE,
+                voices: frame.voices,
+            });
+        }
+        if (this.scheduledMeters.length > 800) this.scheduledMeters.splice(0, this.scheduledMeters.length - 800);
     }
 
     private emitState(): void {
