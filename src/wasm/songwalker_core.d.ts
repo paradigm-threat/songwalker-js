@@ -105,10 +105,6 @@ export class SongStream {
  */
 export function compile_song(source: string): any;
 
-export function convert_archive_timing(bytes: Uint8Array | number[]): Uint8Array;
-
-export function convert_song_timing(source: string): string;
-
 /**
  * WASM-exposed: return the songwalker-core version string.
  */
@@ -132,10 +128,6 @@ export function inspect_song(source: string): any;
  * Read dependencies from a validated score package without running its source.
  */
 export function inspect_song_package(bytes: Uint8Array | number[]): any;
-
-export function migrate_song_archive(bytes: Uint8Array | number[]): Uint8Array;
-
-export function migrate_song_source(source: string): string;
 
 /**
  * WASM-exposed: render a single note to mono f32 PCM samples.
@@ -166,6 +158,11 @@ export function render_song_wav(source: string, sample_rate: number): Uint8Array
 
 export function render_song_wav_with_presets(source: string, sample_rate: number, presets_json: string): Uint8Array;
 
+/**
+ * A reader with this feature uses the single explicit timing grammar.
+ */
+export function supports_single_timing_model(): boolean;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -177,14 +174,10 @@ export interface InitOutput {
     readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
-    readonly convert_archive_timing: (a: number, b: number) => [number, number, number, number];
-    readonly convert_song_timing: (a: number, b: number) => [number, number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
     readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly inspect_song_package: (a: number, b: number) => [number, number, number];
-    readonly migrate_song_archive: (a: number, b: number) => [number, number, number, number];
-    readonly migrate_song_source: (a: number, b: number) => [number, number, number, number];
     readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_snapped_delta: (a: number, b: number) => number;
@@ -233,6 +226,7 @@ export interface InitOutput {
     readonly songstream_seek_step: (a: number, b: number, c: number) => number;
     readonly songstream_set_monitor_mix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly songstream_tuning_hz: (a: number) => number;
+    readonly supports_single_timing_model: () => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

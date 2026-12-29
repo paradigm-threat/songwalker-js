@@ -174,11 +174,39 @@ export const completionItems: Omit<monaco.languages.CompletionItem, 'range'>[] =
         documentation: "Built-in oscillator preset. Options: type (waveform), attack, decay, sustain, release, detune, gain.",
     },
     {
+        label: 'song.beatsPerMinute',
+        kind: 9,
+        insertText: 'song.beatsPerMinute = ${1:120};',
+        insertTextRules: 4,
+        detail: 'Set the song tempo in BPM',
+    },
+    {
         label: 'track.beatsPerMinute',
         kind: 9, // Property
         insertText: 'track.beatsPerMinute = ${1:120};',
         insertTextRules: 4,
-        detail: 'Set the tempo in BPM',
+        detail: 'Override tempo within this track call',
+    },
+    {
+        label: 'song.tuningPitch',
+        kind: 9,
+        insertText: 'song.tuningPitch = ${1:440};',
+        insertTextRules: 4,
+        detail: 'Set the default A4 frequency',
+    },
+    {
+        label: 'track.tuningPitch',
+        kind: 9,
+        insertText: 'track.tuningPitch = ${1:440};',
+        insertTextRules: 4,
+        detail: 'Override A4 frequency within this track call',
+    },
+    {
+        label: 'track.effects',
+        kind: 9,
+        insertText: 'track.effects = [${1:echo}];',
+        insertTextRules: 4,
+        detail: 'Set effects for subsequent notes in this call',
     },
     {
         label: 'track.noteLength',

@@ -55,7 +55,7 @@ function document() {
     return new SongDocument(`
         library("Choir", "${libraries[0].index}", "${libraries[0].sha256}", "${libraries[0].mirrors[0]}");
         const choir = loadPreset("Choir/Soft Choir");
-        track.tuningPitch = 432;
+        song.tuningPitch = 432;
         song.endMode = 'tail';
         song.roomMix = 0.18;
         song.chorusMix = 0.06;
