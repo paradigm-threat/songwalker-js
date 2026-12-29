@@ -100,6 +100,11 @@ export class SongStream {
 }
 
 /**
+ * Return measured Hz, MIDI root, recorded cents offset, and confidence.
+ */
+export function analyze_sample_pitch(samples: Float32Array | number[], sample_rate: number): Float64Array;
+
+/**
  * WASM-exposed: compile `.sw` source into a JSON event list (strict/editor mode).
  * Errors if a note plays before track.instrument is set.
  */
@@ -173,6 +178,7 @@ export interface InitOutput {
     readonly __wbg_songarchivebuilder_free: (a: number, b: number) => void;
     readonly __wbg_songdocument_free: (a: number, b: number) => void;
     readonly __wbg_songstream_free: (a: number, b: number) => void;
+    readonly analyze_sample_pitch: (a: number, b: number, c: number) => [number, number];
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];

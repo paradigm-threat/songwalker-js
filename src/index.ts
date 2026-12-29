@@ -78,6 +78,7 @@ export {
     SongStream,
     core_version,
     render_song_samples,
+    analyze_sample_pitch,
     render_song_samples_with_presets,
     render_song_wav,
     render_song_wav_with_presets,

@@ -7,6 +7,7 @@ export const __wbg_songarchive_free: (a: number, b: number) => void;
 export const __wbg_songarchivebuilder_free: (a: number, b: number) => void;
 export const __wbg_songdocument_free: (a: number, b: number) => void;
 export const __wbg_songstream_free: (a: number, b: number) => void;
+export const analyze_sample_pitch: (a: number, b: number, c: number) => [number, number];
 export const compile_song: (a: number, b: number) => [number, number, number];
 export const core_version: () => [number, number];
 export const get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];

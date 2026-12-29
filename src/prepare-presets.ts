@@ -36,6 +36,7 @@ interface LoadedZone {
     keyRangeHigh: number;
     rootNote: number;
     fineTuneCents: number;
+    fixedPitch?: boolean;
     sampleRate: number;
     loopStart: number | null;
     loopEnd: number | null;
@@ -121,6 +122,27 @@ export class SongPresetPreparation {
     async describePreset(name: string, options: PreparePresetOptions = {}): Promise<PresetDescriptor> {
         const libraries = new Map((options.libraries ?? []).map(library => [library.alias, library]));
         return (await this.resolve(name, libraries, new Map(), options)).preset;
+    }
+
+    /** Decode a plain sampler through the same verified loader used for playback. */
+    async samplerForEditing(name: string, options: PreparePresetOptions = {}) {
+        const libraries = new Map((options.libraries ?? []).map(library => [library.alias, library]));
+        const { preset, presetUrl, loader } = await this.resolve(name, libraries, new Map(), options);
+        const node = preset.node ?? preset.graph;
+        if (node?.type !== 'sampler' || !node.config.zones.length || node.config.zones.length > 128) {
+            throw Error('Choose a plain sampler with up to 128 sample zones.');
+        }
+        const audio: AudioBuffer[] = [];
+        let frames = 0;
+        for (const zone of node.config.zones) {
+            if (options.signal?.aborted) throw options.signal.reason;
+            const buffer = await loader.decodeAudio(zone.audio, presetUrl, zone.sampleRate);
+            frames += buffer.length;
+            if (frames > 2_000_000) throw Error('This sampler is too large to copy into the song.');
+            audio.push(buffer);
+        }
+        if (options.signal?.aborted) throw options.signal.reason;
+        return { preset, node, audio };
     }
 
     listLibraryPresets(library: SampleLibrary, path: readonly string[], options: PreparePresetOptions = {}) {
@@ -277,6 +299,7 @@ async function prepareSampler(
             }
         }
         zones.push({ keyRangeLow, keyRangeHigh, rootNote, fineTuneCents,
+            ...(zone.pitch.fixedPitch === true ? { fixedPitch: true } : {}),
             sampleRate: buffer.sampleRate, loopStart, loopEnd, samples });
     }
     return { type: 'sampler', isDrumKit: oneShot, zones, envelope };

@@ -98,6 +98,19 @@ test('matching mirror bytes are ready before playback and reused on a second sta
     song.free();
 });
 
+test('copying a sampler uses verified library bytes and keeps the source pitch and loop metadata', async t => {
+    const { calls, prep } = fixtures(t);
+    const result = await prep.samplerForEditing('Choir/Soft Choir', { libraries, baseUrl });
+    assert.equal(result.preset.name, 'Soft Choir');
+    assert.deepEqual(result.node.config.zones[0].pitch, { rootNote:69, fineTuneCents:0 });
+    assert.deepEqual(result.node.config.zones[0].loop, { start:100, end:900 });
+    assert.equal(result.audio[0].sampleRate, 44_100);
+    assert.equal(calls.length, 6);
+    const controller = new AbortController();
+    controller.abort(Error('Sample copy canceled'));
+    await assert.rejects(prep.samplerForEditing('Choir/Soft Choir', { libraries, baseUrl, signal:controller.signal }), /canceled/);
+});
+
 test('preset browsing reads the verified song index without decoding a sample', async t => {
     const { calls, prep } = fixtures(t);
     const entries = await prep.listLibraryPresets(libraries[0], [], { baseUrl });
