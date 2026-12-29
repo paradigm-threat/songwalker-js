@@ -68,6 +68,7 @@ export class SongPlayer {
     private readonly midiParameters = new Map<string, number>();
     private readonly midiNodes = new Set<AudioBufferSourceNode>();
     private midiTimer: number | undefined;
+    private previewGeneration = 0;
     private midiQueuedUntil = 0;
     private onStateChange: OnStateChange | null = null;
 
@@ -474,12 +475,12 @@ export class SongPlayer {
     }
 
     /** Audition a held MIDI key on the shared oscillator and filter engine. */
-    midiNote(pitch: number, spelling: string, velocity: number, instrumentJson: string): void {
+    midiNote(pitch: number, spelling: string, velocity: number, instrumentJson: string, tuning = this.tuningHz): void {
         const audio = this.audioContext();
         if (audio.state !== 'running') void audio.resume().catch(() => {});
         this.releaseMidiNote(pitch);
         if (this.midiVoices.size >= 32) return;
-        const voice = new MidiVoice(spelling, velocity, this.tuningHz, this.SAMPLE_RATE, instrumentJson);
+        const voice = new MidiVoice(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson);
         for (const [name, value] of this.midiParameters) voice.set_parameter(name, value);
         this.midiVoices.set(pitch, voice);
         if (this.midiTimer === undefined) {
@@ -548,17 +549,37 @@ export class SongPlayer {
         }
     }
 
+    clearNotePreview(): void {
+        this.previewGeneration++;
+        window.clearInterval(this.midiTimer);
+        this.midiTimer = undefined;
+        for (const voice of this.midiVoices.values()) voice.free();
+        for (const voice of this.midiTails) voice.free();
+        this.midiVoices.clear();
+        this.midiTails.length = 0;
+        this.clearMidiParameters();
+        for (const node of this.midiNodes) {
+            node.onended = null;
+            node.stop();
+            node.disconnect();
+        }
+        this.midiNodes.clear();
+    }
+
     /** Play a single preview note using the WASM engine. */
-    async playNote(pitch: string, velocity: number, instrumentJson: string, presetsJson?: string): Promise<void> {
+    async playNote(pitch: string, velocity: number, instrumentJson: string, presetsJson?: string,
+        tuning = this.tuningHz): Promise<void> {
+        const generation = this.previewGeneration;
         const ctx = this.audioContext();
         if (ctx.state === 'suspended') await ctx.resume();
+        if (generation !== this.previewGeneration) return;
 
         const samples = render_single_note(
             pitch,
             velocity,
             0.5, // gate duration in beats
             this.bpm,
-            this.tuningHz,
+            tuning,
             this.SAMPLE_RATE,
             instrumentJson,
             presetsJson || "[]"
@@ -576,6 +597,8 @@ export class SongPlayer {
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.connect(this.gainNode!);
+        this.midiNodes.add(source);
+        source.onended = () => { this.midiNodes.delete(source); source.disconnect(); };
         source.start();
     }
 
