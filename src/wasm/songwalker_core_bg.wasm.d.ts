@@ -62,6 +62,7 @@ export const songstream_seek_step: (a: number, b: number, c: number) => number;
 export const songstream_set_monitor_mix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const songstream_tuning_hz: (a: number) => number;
 export const supports_single_timing_model: () => number;
+export const supports_vocal_instrument: () => number;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;

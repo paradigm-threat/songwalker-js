@@ -166,6 +166,14 @@ export const completionItems: Omit<monaco.languages.CompletionItem, 'range'>[] =
         documentation: 'Loads a preset from the catalog. Preset assets are prepared before playback.',
     },
     {
+        label: 'Voice',
+        kind: 1,
+        insertText: "Voice({preset: '${1|soft,bright,robot|}'})",
+        insertTextRules: 4,
+        detail: 'Speak quoted English cues or sing them with ^pitch',
+        documentation: 'Soft, bright, and robot are built-in starter voices. You can switch them, and their sound may change in future updates.',
+    },
+    {
         label: 'Oscillator',
         kind: 1,
         insertText: "Oscillator({type: '${1|sine,square,sawtooth,triangle|}'})",

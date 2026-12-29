@@ -85,6 +85,7 @@ export {
     render_single_note,
     get_instrument_at_cursor,
     supports_single_timing_model,
+    supports_vocal_instrument,
     initSync,
     default as initWasm,
 } from './wasm/songwalker_core.js';
