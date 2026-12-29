@@ -34,7 +34,6 @@ type ChipModule = {
     chip_alloc: (len: number) => number;
     chip_dealloc: (ptr: number, len: number) => void;
     chip_set_sample_rate: (rate: number) => number;
-    chip_sample_rate: () => number;
     chip_voice_names: (ptr: number, len: number) => number;
     chip_render: (ptr: number, len: number, track: number, mute: number, accuracy: number, limit_ms: number) => number;
     chip_pcm_ptr: () => number;
@@ -210,12 +209,9 @@ export async function prepareChipRenders(
         if (settings?.file) chips.set(JSON.stringify(settings), settings);
     }
     if (!chips.size) return;
-    const module = await loadChipModule();
-    module.chip_set_sample_rate(sampleRate);
     for (const settings of chips.values()) {
         const bytes = await readFile(settings.file);
-        chip_provide_file(settings.file, bytes);
-        const key = chip_cache_key(JSON.stringify({
+        const renderSettings = JSON.stringify({
             file: settings.file,
             mode: settings.mode ?? 'song',
             track: settings.track ?? 1,
@@ -236,36 +232,26 @@ export async function prepareChipRenders(
                 noiseReduction: settings.enhance?.noiseReduction ?? 0,
                 normalize: settings.enhance?.normalize ?? false,
             },
-        }), await digest(bytes), sampleRate);
-        const cached = await cacheGet(key).catch(() => undefined);
+        });
+        const key = chip_cache_key(renderSettings, await digest(bytes), sampleRate);
+        // PCM produced before rate selection moved into the synchronous render may be mislabeled.
+        const cacheKey = 'v2:' + key;
+        const cached = await cacheGet(cacheKey).catch(() => undefined);
         if (cached) {
+            chip_provide_file(settings.file, bytes);
             chip_register_pcm(key, cached.left, cached.right, cached.rootHz, cached.pitched, cached.loopStart);
             continue;
         }
         if ((settings.mode ?? 'song') === 'sample' && (settings.sample ?? '').startsWith('srcn:')) {
-            chip_prepare(JSON.stringify({
-                file: settings.file,
-                mode: 'sample',
-                track: settings.track ?? 1,
-                mute: settings.mute ?? [],
-                sample: settings.sample,
-                overlap: settings.overlap ?? 'polyphonic',
-                release: settings.release ?? 'natural',
-                enhance: {
-                    snesFilter: settings.enhance?.snesFilter ?? false,
-                    stereoSeparation: settings.enhance?.stereoSeparation ?? 0,
-                    echo: settings.enhance?.echo ?? true,
-                    pan: settings.enhance?.pan ?? [],
-                    stereoize: settings.enhance?.stereoize ?? 0,
-                    highpass: settings.enhance?.highpass ?? 0,
-                    lowpass: settings.enhance?.lowpass ?? 0,
-                    dcBlock: settings.enhance?.dcBlock ?? false,
-                    declick: settings.enhance?.declick ?? false,
-                    noiseReduction: settings.enhance?.noiseReduction ?? 0,
-                    normalize: settings.enhance?.normalize ?? false,
-                },
-            }), sampleRate);
+            chip_provide_file(settings.file, bytes);
+            chip_prepare(renderSettings, sampleRate);
             continue;
+        }
+        const module = await loadChipModule();
+        // The decoder has one mutable rate and output buffer. Keep rate selection,
+        // decoding and copying in the same synchronous turn.
+        if (module.chip_set_sample_rate(sampleRate) !== sampleRate) {
+            throw new Error(`Unsupported chip sample rate ${sampleRate}`);
         }
         const ptr = module.chip_alloc(bytes.length);
         new Uint8Array(module.memory.buffer, ptr, bytes.length).set(bytes);
@@ -294,18 +280,23 @@ export async function prepareChipRenders(
         }
         enhance(left, right, sampleRate, settings);
         const pitched = (settings.mode ?? 'song') === 'sample' && (settings.sample ?? '') !== 'Noise';
+        chip_provide_file(settings.file, bytes);
         chip_register_pcm(key, left, right, 440, pitched, pitched ? 0 : -1);
-        await cachePut(key, { left, right, rootHz: 440, pitched, loopStart: pitched ? 0 : -1 }).catch(() => undefined);
+        await cachePut(cacheKey, { left, right, rootHz: 440, pitched, loopStart: pitched ? 0 : -1 }).catch(() => undefined);
     }
 }
 
 export async function inspectChipFile(bytes: Uint8Array) {
-    const inspection = chip_inspect(bytes) as { voices?: string[]; samples?: string[] };
-    if (inspection?.voices?.length) return { voices: inspection.voices, samples: inspection.samples ?? inspection.voices };
     const module = await loadChipModule();
     const ptr = module.chip_alloc(bytes.length);
-    new Uint8Array(module.memory.buffer, ptr, bytes.length).set(bytes);
-    const voices = readCString(module, module.chip_voice_names(ptr, bytes.length)).split('\n').filter(Boolean);
-    module.chip_dealloc(ptr, bytes.length);
-    return { voices, samples: voices };
+    try {
+        new Uint8Array(module.memory.buffer, ptr, bytes.length).set(bytes);
+        const voices = readCString(module, module.chip_voice_names(ptr, bytes.length)).split('\n').filter(Boolean);
+        if (!voices.length) throw new Error('Could not detect voices in this chip file.');
+        const isSpc = new TextDecoder().decode(bytes.subarray(0, 11)) === 'SNES-SPC700';
+        const samples = isSpc ? (chip_inspect(bytes) as { samples: string[] }).samples : voices;
+        return { voices, samples };
+    } finally {
+        module.chip_dealloc(ptr, bytes.length);
+    }
 }
