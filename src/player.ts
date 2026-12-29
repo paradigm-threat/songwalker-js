@@ -7,6 +7,7 @@
 
 import {
     SongStream,
+    MidiVoice,
     type SongDocument,
     render_song_wav,
     render_song_wav_with_presets,
@@ -62,6 +63,12 @@ export class SongPlayer {
     private repeating = false;
     private monitorKey = '';
     private monitorGeneration = 0;
+    private readonly midiVoices = new Map<number, MidiVoice>();
+    private readonly midiTails: MidiVoice[] = [];
+    private readonly midiParameters = new Map<string, number>();
+    private readonly midiNodes = new Set<AudioBufferSourceNode>();
+    private midiTimer: number | undefined;
+    private midiQueuedUntil = 0;
     private onStateChange: OnStateChange | null = null;
 
     /** The most recently queued audio block (left channel). Use the analyser for the audible waveform. */
@@ -464,6 +471,81 @@ export class SongPlayer {
 
     get currentTotalBeats(): number {
         return this.totalBeats;
+    }
+
+    /** Audition a held MIDI key on the shared oscillator and filter engine. */
+    midiNote(pitch: number, spelling: string, velocity: number, instrumentJson: string): void {
+        const audio = this.audioContext();
+        if (audio.state !== 'running') void audio.resume().catch(() => {});
+        this.releaseMidiNote(pitch);
+        if (this.midiVoices.size >= 32) return;
+        const voice = new MidiVoice(spelling, velocity, this.tuningHz, this.SAMPLE_RATE, instrumentJson);
+        for (const [name, value] of this.midiParameters) voice.set_parameter(name, value);
+        this.midiVoices.set(pitch, voice);
+        if (this.midiTimer === undefined) {
+            this.midiQueuedUntil = audio.currentTime;
+            this.midiTimer = window.setInterval(() => this.queueMidi(), 8);
+        }
+        this.queueMidi();
+    }
+
+    releaseMidiNote(pitch: number): void {
+        const voice = this.midiVoices.get(pitch);
+        if (!voice) return;
+        this.midiVoices.delete(pitch);
+        voice.release();
+        if (this.midiTails.length >= 32) this.midiTails.shift()?.free();
+        this.midiTails.push(voice);
+    }
+
+    setMidiParameter(placements: number[], name: string, value: number): void {
+        this.midiParameters.set(name, value);
+        for (const voice of [...this.midiVoices.values(), ...this.midiTails]) voice.set_parameter(name, value);
+        this.stream?.set_live_parameter(Uint32Array.from(placements), name, value);
+    }
+
+    clearMidiParameters(): void {
+        for (const [name] of this.midiParameters) {
+            const value = ({ volume: 1, expression: 1, pitchBend: 0 } as Record<string, number>)[name];
+            for (const voice of [...this.midiVoices.values(), ...this.midiTails]) {
+                if (value !== undefined) voice.set_parameter(name, value);
+                else voice.clear_parameter(name);
+            }
+        }
+        this.midiParameters.clear();
+        this.stream?.clear_live_parameters();
+    }
+
+    private queueMidi(): void {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running') return;
+        const voices = [...this.midiVoices.values(), ...this.midiTails];
+        if (!voices.length) {
+            window.clearInterval(this.midiTimer);
+            this.midiTimer = undefined;
+            return;
+        }
+        const now = ctx.currentTime;
+        this.midiQueuedUntil = Math.max(this.midiQueuedUntil, now + 0.004);
+        while (this.midiQueuedUntil < now + 0.025) {
+            const buffer = ctx.createBuffer(1, 256, this.SAMPLE_RATE);
+            const output = buffer.getChannelData(0);
+            for (const voice of voices) {
+                const data = voice.render(output.length);
+                for (let index = 0; index < output.length; index++) output[index] += data[index] * 0.35;
+            }
+            for (let index = 0; index < output.length; index++) output[index] = Math.tanh(output[index]);
+            const node = ctx.createBufferSource();
+            node.buffer = buffer;
+            node.connect(this.gainNode!);
+            this.midiNodes.add(node);
+            node.onended = () => { this.midiNodes.delete(node); node.disconnect(); };
+            node.start(this.midiQueuedUntil);
+            this.midiQueuedUntil += buffer.duration;
+        }
+        for (let index = this.midiTails.length - 1; index >= 0; index--) {
+            if (this.midiTails[index].finished) this.midiTails.splice(index, 1)[0].free();
+        }
     }
 
     /** Play a single preview note using the WASM engine. */
