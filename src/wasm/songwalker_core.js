@@ -926,6 +926,15 @@ export function supports_single_timing_model() {
     const ret = wasm.supports_single_timing_model();
     return ret !== 0;
 }
+
+/**
+ * Whether this engine understands quoted voice cues and score-v2 packages.
+ * @returns {boolean}
+ */
+export function supports_vocal_instrument() {
+    const ret = wasm.supports_vocal_instrument();
+    return ret !== 0;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,

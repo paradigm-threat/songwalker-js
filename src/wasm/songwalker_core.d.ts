@@ -168,6 +168,11 @@ export function render_song_wav_with_presets(source: string, sample_rate: number
  */
 export function supports_single_timing_model(): boolean;
 
+/**
+ * Whether this engine understands quoted voice cues and score-v2 packages.
+ */
+export function supports_vocal_instrument(): boolean;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -233,6 +238,7 @@ export interface InitOutput {
     readonly songstream_set_monitor_mix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly songstream_tuning_hz: (a: number) => number;
     readonly supports_single_timing_model: () => number;
+    readonly supports_vocal_instrument: () => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
