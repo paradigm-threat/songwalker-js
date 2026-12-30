@@ -79,6 +79,12 @@ export class SongDocument {
     constructor(source: string);
     note_move(event_index: number): NoteMove;
     package_bytes(): Uint8Array;
+    quality_export(bytes: Uint8Array | number[], seconds: number): string;
+    /**
+     * Analyze the full authored mix with the same cursor used for playback.
+     */
+    quality_render(sample_rate: number, presets_json: string, seconds: number): string;
+    quality_score(rules_json: string): string;
     stream(sample_rate: number, presets_json: string): SongStream;
 }
 
@@ -193,6 +199,11 @@ export function inspect_song_package(bytes: Uint8Array | number[]): any;
 export function instrument_editor_schema(template: string): string;
 
 /**
+ * Measure local PCM WAV data at its encoded sample rate.
+ */
+export function quality_wav(bytes: Uint8Array | number[], seconds: number): string;
+
+/**
  * Prepare a meter-aware preview of one note using the ordinary preview renderer.
  */
 export function render_note_stream(pitch: string, velocity: number, gate_beats: number, bpm: number, tuning_pitch: number, sample_rate: number, instrument_json: string, presets_json: string): SongStream;
@@ -276,6 +287,7 @@ export interface InitOutput {
     readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_snapped_delta: (a: number, b: number) => number;
+    readonly quality_wav: (a: number, b: number, c: number) => [number, number, number, number];
     readonly realtimesession_activeSong: (a: number) => [number, number];
     readonly realtimesession_isFinished: (a: number) => number;
     readonly realtimesession_loadSong: (a: number, b: number, c: number, d: number, e: number) => [number, number];
@@ -307,6 +319,9 @@ export interface InitOutput {
     readonly songdocument_new: (a: number, b: number) => [number, number, number];
     readonly songdocument_note_move: (a: number, b: number) => [number, number, number];
     readonly songdocument_package_bytes: (a: number) => [number, number, number, number];
+    readonly songdocument_quality_export: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly songdocument_quality_render: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly songdocument_quality_score: (a: number, b: number, c: number) => [number, number, number, number];
     readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly songstream_adopt_loop_monitor: (a: number, b: number) => void;
     readonly songstream_bpm: (a: number) => number;

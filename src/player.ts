@@ -462,7 +462,7 @@ export class SongPlayer {
     }
 
     /** Export the current song as a WAV file download. */
-    async exportWav(source: string, filename = 'song.wav', presetsJson?: string): Promise<void> {
+    async exportWav(source: string, filename = 'song.wav', presetsJson?: string): Promise<Uint8Array> {
         await this.prepareChips(source);
         let wavBytes: Uint8Array;
         try {
@@ -482,6 +482,7 @@ export class SongPlayer {
         a.download = filename;
         a.click();
         URL.revokeObjectURL(url);
+        return wavBytes;
     }
 
     /** Get current playback position in beats. */
