@@ -30,6 +30,7 @@ export const midivoice_set_parameter: (a: number, b: number, c: number, d: numbe
 export const notemove_exact: (a: number, b: number, c: number) => [number, number, number];
 export const notemove_preview: (a: number, b: number, c: number) => [number, number, number];
 export const notemove_snapped_delta: (a: number, b: number) => number;
+export const quality_wav: (a: number, b: number, c: number) => [number, number, number, number];
 export const realtimesession_activeSong: (a: number) => [number, number];
 export const realtimesession_isFinished: (a: number) => number;
 export const realtimesession_loadSong: (a: number, b: number, c: number, d: number, e: number) => [number, number];
@@ -61,6 +62,9 @@ export const songdocument_mastering_stream: (a: number, b: number, c: number, d:
 export const songdocument_new: (a: number, b: number) => [number, number, number];
 export const songdocument_note_move: (a: number, b: number) => [number, number, number];
 export const songdocument_package_bytes: (a: number) => [number, number, number, number];
+export const songdocument_quality_export: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const songdocument_quality_render: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+export const songdocument_quality_score: (a: number, b: number, c: number) => [number, number, number, number];
 export const songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const songstream_adopt_loop_monitor: (a: number, b: number) => void;
 export const songstream_bpm: (a: number) => number;
