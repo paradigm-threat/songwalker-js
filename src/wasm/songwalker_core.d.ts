@@ -2,6 +2,20 @@
 /* eslint-disable */
 
 /**
+ * One live built-in oscillator voice for real-time MIDI audition.
+ */
+export class MidiVoice {
+    free(): void;
+    [Symbol.dispose](): void;
+    clear_parameter(name: string): void;
+    constructor(pitch: string, velocity: number, tuning_hz: number, rate: number, instrument: string);
+    release(): void;
+    render(frames: number): Float32Array;
+    set_parameter(name: string, value: number): void;
+    readonly finished: boolean;
+}
+
+/**
  * The validated document calculates source ranges once. A drag then asks for small patches only.
  */
 export class NoteMove {
@@ -58,6 +72,10 @@ export class SongDocument {
     free(): void;
     [Symbol.dispose](): void;
     inspection(): any;
+    /**
+     * Render the mix with candidate normalization settings, retaining authored effects and assets.
+     */
+    mastering_stream(sample_rate: number, presets_json: string, gain: number, ceiling?: number | null): SongStream;
     constructor(source: string);
     note_move(event_index: number): NoteMove;
     package_bytes(): Uint8Array;
@@ -71,6 +89,7 @@ export class SongStream {
     free(): void;
     [Symbol.dispose](): void;
     adopt_loop_monitor(prepared: SongStream): void;
+    clear_live_parameters(): void;
     /**
      * Compile a revised schedule against the same prepared instrument assets.
      */
@@ -84,7 +103,9 @@ export class SongStream {
      */
     monitor_variant(): SongStream;
     constructor(source: string, sample_rate: number, presets_json: string);
+    next_mono(frames: number): Float32Array;
     next_stereo(frames: number): Float32Array;
+    peak_reduction_db(): number;
     remember_loop_start(): void;
     /**
      * Call between cursors prepared from the same instrument assets.
@@ -92,7 +113,12 @@ export class SongStream {
     reuse_earlier_state(previous: SongStream, frame: number): void;
     seek(frame: number): void;
     seek_step(frame: number, budget: number): boolean;
+    set_live_parameter(placements: Uint32Array | number[], name: string, value: number): void;
     set_monitor_mix(audition: boolean, placements: Uint32Array | number[], muted: Uint32Array | number[], backing: number): void;
+    /**
+     * Optional source-instance readings for the current render cursor.
+     */
+    spc_voice_peaks(): string;
     readonly bpm: number;
     readonly frames: number;
     readonly position: number;
@@ -130,6 +156,11 @@ export function chip_provide_file(name: string, bytes: Uint8Array | number[]): v
 export function chip_register_pcm(key: string, left: Float32Array | number[], right: Float32Array | number[], root_hz: number, pitched: boolean, loop_start: number): void;
 
 /**
+ * Attach a decoder's 50 Hz SPC voice peaks to its prepared stereo render.
+ */
+export function chip_register_spc_peaks(key: string, peaks: Float32Array | number[]): void;
+
+/**
  * WASM-exposed: compile `.sw` source into a JSON event list (strict/editor mode).
  * Errors if a note plays before track.instrument is set.
  */
@@ -158,6 +189,13 @@ export function inspect_song(source: string): any;
  * Read dependencies from a validated score package without running its source.
  */
 export function inspect_song_package(bytes: Uint8Array | number[]): any;
+
+export function instrument_editor_schema(template: string): string;
+
+/**
+ * Prepare a meter-aware preview of one note using the ordinary preview renderer.
+ */
+export function render_note_stream(pitch: string, velocity: number, gate_beats: number, bpm: number, tuning_pitch: number, sample_rate: number, instrument_json: string, presets_json: string): SongStream;
 
 /**
  * WASM-exposed: render a single note to mono f32 PCM samples.
@@ -203,10 +241,13 @@ export function supports_single_timing_model(): boolean;
  */
 export function supports_vocal_instrument(): boolean;
 
+export function validate_instrument_editor(template: string, values: string): void;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_midivoice_free: (a: number, b: number) => void;
     readonly __wbg_notemove_free: (a: number, b: number) => void;
     readonly __wbg_realtimesession_free: (a: number, b: number) => void;
     readonly __wbg_songarchive_free: (a: number, b: number) => void;
@@ -219,11 +260,19 @@ export interface InitOutput {
     readonly chip_prepare: (a: number, b: number, c: number) => [number, number, number, number];
     readonly chip_provide_file: (a: number, b: number, c: number, d: number) => void;
     readonly chip_register_pcm: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly chip_register_spc_peaks: (a: number, b: number, c: number, d: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
     readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly inspect_song_package: (a: number, b: number) => [number, number, number];
+    readonly instrument_editor_schema: (a: number, b: number) => [number, number, number, number];
+    readonly midivoice_clear_parameter: (a: number, b: number, c: number) => void;
+    readonly midivoice_finished: (a: number) => number;
+    readonly midivoice_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
+    readonly midivoice_release: (a: number) => void;
+    readonly midivoice_render: (a: number, b: number) => [number, number];
+    readonly midivoice_set_parameter: (a: number, b: number, c: number, d: number) => void;
     readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_snapped_delta: (a: number, b: number) => number;
@@ -238,6 +287,7 @@ export interface InitOutput {
     readonly realtimesession_processBlock: (a: number, b: number) => [number, number];
     readonly realtimesession_seek: (a: number, b: number) => void;
     readonly realtimesession_setState: (a: number, b: number, c: number) => [number, number];
+    readonly render_note_stream: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
     readonly render_single_note: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
     readonly render_song_samples: (a: number, b: number, c: number) => [number, number, number, number];
     readonly render_song_samples_with_presets: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
@@ -253,28 +303,35 @@ export interface InitOutput {
     readonly songarchivebuilder_link: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly songarchivebuilder_new: (a: number, b: number) => number;
     readonly songdocument_inspection: (a: number) => [number, number, number];
+    readonly songdocument_mastering_stream: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly songdocument_new: (a: number, b: number) => [number, number, number];
     readonly songdocument_note_move: (a: number, b: number) => [number, number, number];
     readonly songdocument_package_bytes: (a: number) => [number, number, number, number];
     readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly songstream_adopt_loop_monitor: (a: number, b: number) => void;
     readonly songstream_bpm: (a: number) => number;
+    readonly songstream_clear_live_parameters: (a: number) => void;
     readonly songstream_edited_document: (a: number, b: number) => [number, number, number];
     readonly songstream_frames: (a: number) => number;
     readonly songstream_from_package: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly songstream_monitor_variant: (a: number) => number;
     readonly songstream_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly songstream_next_mono: (a: number, b: number) => [number, number];
     readonly songstream_next_stereo: (a: number, b: number) => [number, number];
+    readonly songstream_peak_reduction_db: (a: number) => number;
     readonly songstream_position: (a: number) => number;
     readonly songstream_remember_loop_start: (a: number) => void;
     readonly songstream_reuse_earlier_state: (a: number, b: number, c: number) => void;
     readonly songstream_seek: (a: number, b: number) => void;
     readonly songstream_seek_step: (a: number, b: number, c: number) => number;
+    readonly songstream_set_live_parameter: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly songstream_set_monitor_mix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly songstream_spc_voice_peaks: (a: number) => [number, number];
     readonly songstream_tuning_hz: (a: number) => number;
     readonly supports_chip_instrument: () => number;
     readonly supports_single_timing_model: () => number;
     readonly supports_vocal_instrument: () => number;
+    readonly validate_instrument_editor: (a: number, b: number, c: number, d: number) => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

@@ -1,6 +1,91 @@
 /* @ts-self-types="./songwalker_core.d.ts" */
 
 /**
+ * One live built-in oscillator voice for real-time MIDI audition.
+ */
+export class MidiVoice {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        MidiVoiceFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_midivoice_free(ptr, 0);
+    }
+    /**
+     * @param {string} name
+     */
+    clear_parameter(name) {
+        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.midivoice_clear_parameter(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {boolean}
+     */
+    get finished() {
+        const ret = wasm.midivoice_finished(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @param {string} pitch
+     * @param {number} velocity
+     * @param {number} tuning_hz
+     * @param {number} rate
+     * @param {string} instrument
+     */
+    constructor(pitch, velocity, tuning_hz, rate, instrument) {
+        const val3 = +velocity;
+        const val4 = +tuning_hz;
+        const val5 = +rate;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(pitch, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(instrument, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.midivoice_new(ptr0, len0, val3, val4, val5, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        MidiVoiceFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    release() {
+        wasm.midivoice_release(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} frames
+     * @returns {Float32Array}
+     */
+    render(frames) {
+        const ret = wasm.midivoice_render(this.__wbg_ptr, frames);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {string} name
+     * @param {number} value
+     */
+    set_parameter(name, value) {
+        const val2 = +value;
+        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.midivoice_set_parameter(this.__wbg_ptr, ptr0, len0, val2);
+    }
+}
+if (Symbol.dispose) MidiVoice.prototype[Symbol.dispose] = MidiVoice.prototype.free;
+
+/**
  * The validated document calculates source ranges once. A drag then asks for small patches only.
  */
 export class NoteMove {
@@ -427,6 +512,26 @@ export class SongDocument {
         return takeFromExternrefTable0(ret[0]);
     }
     /**
+     * Render the mix with candidate normalization settings, retaining authored effects and assets.
+     * @param {number} sample_rate
+     * @param {string} presets_json
+     * @param {number} gain
+     * @param {number | null} [ceiling]
+     * @returns {SongStream}
+     */
+    mastering_stream(sample_rate, presets_json, gain, ceiling) {
+        const val2 = +sample_rate;
+        const val3 = +gain;
+        const val4 = +(isLikeNone(ceiling) ? 0 : ceiling);
+        const ptr0 = passStringToWasm0(presets_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.songdocument_mastering_stream(this.__wbg_ptr, val2, ptr0, len0, val3, !isLikeNone(ceiling), val4);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SongStream.__wrap(ret[0]);
+    }
+    /**
      * @param {string} source
      */
     constructor(source) {
@@ -515,6 +620,9 @@ export class SongStream {
         const ret = wasm.songstream_bpm(this.__wbg_ptr);
         return ret;
     }
+    clear_live_parameters() {
+        wasm.songstream_clear_live_parameters(this.__wbg_ptr);
+    }
     /**
      * Compile a revised schedule against the same prepared instrument assets.
      * @param {SongDocument} document
@@ -599,11 +707,28 @@ export class SongStream {
      * @param {number} frames
      * @returns {Float32Array}
      */
+    next_mono(frames) {
+        const ret = wasm.songstream_next_mono(this.__wbg_ptr, frames);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} frames
+     * @returns {Float32Array}
+     */
     next_stereo(frames) {
         const ret = wasm.songstream_next_stereo(this.__wbg_ptr, frames);
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    peak_reduction_db() {
+        const ret = wasm.songstream_peak_reduction_db(this.__wbg_ptr);
+        return ret;
     }
     /**
      * @returns {number}
@@ -640,6 +765,26 @@ export class SongStream {
         return ret !== 0;
     }
     /**
+     * @param {Uint32Array | number[]} placements
+     * @param {string} name
+     * @param {number} value
+     */
+    set_live_parameter(placements, name, value) {
+        const val3 = +value;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(placements, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.songstream_set_live_parameter(this.__wbg_ptr, ptr0, len0, ptr1, len1, val3);
+    }
+    /**
      * @param {boolean} audition
      * @param {Uint32Array | number[]} placements
      * @param {Uint32Array | number[]} muted
@@ -660,6 +805,22 @@ export class SongStream {
             throw e;
         }
         wasm.songstream_set_monitor_mix(this.__wbg_ptr, val3, ptr0, len0, ptr1, len1, val4);
+    }
+    /**
+     * Optional source-instance readings for the current render cursor.
+     * @returns {string}
+     */
+    spc_voice_peaks() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.songstream_spc_voice_peaks(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
     }
     /**
      * @returns {number}
@@ -822,6 +983,26 @@ export function chip_register_pcm(key, left, right, root_hz, pitched, loop_start
 }
 
 /**
+ * Attach a decoder's 50 Hz SPC voice peaks to its prepared stereo render.
+ * @param {string} key
+ * @param {Float32Array | number[]} peaks
+ */
+export function chip_register_spc_peaks(key, peaks) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(key, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF32ToWasm0(peaks, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    wasm.chip_register_spc_peaks(ptr0, len0, ptr1, len1);
+}
+
+/**
  * WASM-exposed: compile `.sw` source into a JSON event list (strict/editor mode).
  * Errors if a note plays before track.instrument is set.
  * @param {string} source
@@ -903,6 +1084,70 @@ export function inspect_song_package(bytes) {
         throw takeFromExternrefTable0(ret[1]);
     }
     return takeFromExternrefTable0(ret[0]);
+}
+
+/**
+ * @param {string} template
+ * @returns {string}
+ */
+export function instrument_editor_schema(template) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(template, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.instrument_editor_schema(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Prepare a meter-aware preview of one note using the ordinary preview renderer.
+ * @param {string} pitch
+ * @param {number} velocity
+ * @param {number} gate_beats
+ * @param {number} bpm
+ * @param {number} tuning_pitch
+ * @param {number} sample_rate
+ * @param {string} instrument_json
+ * @param {string} presets_json
+ * @returns {SongStream}
+ */
+export function render_note_stream(pitch, velocity, gate_beats, bpm, tuning_pitch, sample_rate, instrument_json, presets_json) {
+    const val4 = +velocity;
+    const val5 = +gate_beats;
+    const val6 = +bpm;
+    const val7 = +tuning_pitch;
+    const val8 = +sample_rate;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passStringToWasm0(pitch, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(instrument_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passStringToWasm0(presets_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.render_note_stream(ptr0, len0, val4, val5, val6, val7, val8, ptr1, len1, ptr2, len2);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return SongStream.__wrap(ret[0]);
 }
 
 /**
@@ -1078,6 +1323,28 @@ export function supports_vocal_instrument() {
     const ret = wasm.supports_vocal_instrument();
     return ret !== 0;
 }
+
+/**
+ * @param {string} template
+ * @param {string} values
+ */
+export function validate_instrument_editor(template, values) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(template, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(values, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.validate_instrument_editor(ptr0, len0, ptr1, len1);
+    if (ret[1]) {
+        throw takeFromExternrefTable0(ret[0]);
+    }
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -1155,6 +1422,9 @@ function __wbg_get_imports() {
     };
 }
 
+const MidiVoiceFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_midivoice_free(ptr, 1));
 const NoteMoveFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_notemove_free(ptr, 1));
