@@ -1,3 +1,4 @@
+import { unpackPhraseAnalysis } from './phrase-analysis.js';
 import { validateKitBindings, type KitBinding } from './kit-voices.js';
 import { inspect_song_package } from './wasm/songwalker_core.js';
 import { PresetLoader } from './preset-loader.js';
@@ -240,7 +241,21 @@ export class SongPresetPreparation {
                     const prepared = await prepareSampler(node.config, loader, presetUrl, budget, options.signal);
                     const zone = prepared.zones[0];
                     if (zone.sampleRate !== 22_050) throw new Error('Phrase source must decode at 22.05 kHz');
-                    presets.push({ name, presetType: 'phrase', zones: prepared.zones, phrase });
+                    let playback = phrase;
+                    if (phrase.analysis) {
+                        const pin = node.config.zones[0].audio;
+                        try {
+                            const bytes = await loader.readPhraseAnalysis(phrase.analysis.path, presetUrl, phrase.analysis.sha256);
+                            const result = unpackPhraseAnalysis(JSON.parse(new TextDecoder().decode(bytes)),
+                                'sha256' in pin ? pin.sha256 ?? '' : '', zone.samples.length);
+                            playback = { ...phrase, contour: result.contour.length ? result.contour : [{ at: 0, hz: 0 }] };
+                        } catch (error) {
+                            options.signal?.throwIfAborted();
+                            playback = { ...phrase, contour: [{ at: 0, hz: 0 }],
+                                config: { ...phrase.config, autoTune: 'off', unpitchedRoot: undefined } };
+                        }
+                    }
+                    presets.push({ name, presetType: 'phrase', zones: prepared.zones, phrase: playback });
                 } else {
                     const plan = await prepareInstrument(node, loader, presetUrl, budget, options.signal);
                     presets.push({ name, presetType: 'composite', ...plan,

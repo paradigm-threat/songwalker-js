@@ -111,3 +111,5 @@ export type {
 } from './wasm/songwalker_core.js';
 
 export { kitPitch, kitVoices, suggestKitAliases, previewKitUpgrade, validateKitBindings, type KitAlias, type KitBinding } from "./kit-voices.js";
+
+export { NOTE_CONFIDENCE_THRESHOLD, packPhraseAnalysis, unpackPhraseAnalysis, type PhraseAnalysis, type PhraseAnalysisRef, type StoredPhraseAnalysis, type DetectedNote } from './phrase-analysis.js';
