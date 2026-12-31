@@ -145,6 +145,21 @@ export class MidiVoice {
     }
     /**
      * @param {string} pitch
+     * @param {number} tuning_hz
+     * @returns {boolean}
+     */
+    glide_to(pitch, tuning_hz) {
+        const val2 = +tuning_hz;
+        const ptr0 = passStringToWasm0(pitch, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.midivoice_glide_to(this.__wbg_ptr, ptr0, len0, val2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
+    }
+    /**
+     * @param {string} pitch
      * @param {number} velocity
      * @param {number} tuning_hz
      * @param {number} rate
@@ -185,6 +200,24 @@ export class MidiVoice {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * Reuse the single synth voice and keep delay/reverb running across a new attack.
+     * @param {string} pitch
+     * @param {number} velocity
+     * @param {number} tuning_hz
+     * @returns {boolean}
+     */
+    restart_mono_note(pitch, velocity, tuning_hz) {
+        const val2 = +velocity;
+        const val3 = +tuning_hz;
+        const ptr0 = passStringToWasm0(pitch, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.midivoice_restart_mono_note(this.__wbg_ptr, ptr0, len0, val2, val3);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
     }
     /**
      * @param {string} name
@@ -605,6 +638,12 @@ if (Symbol.dispose) SongArchiveBuilder.prototype[Symbol.dispose] = SongArchiveBu
  * The editor projection and playback stream share the same compiled source revision.
  */
 export class SongDocument {
+    static __wrap(ptr) {
+        const obj = Object.create(SongDocument.prototype);
+        obj.__wbg_ptr = ptr;
+        SongDocumentFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -775,6 +814,35 @@ export class SongDocument {
             throw takeFromExternrefTable0(ret[1]);
         }
         return SongStream.__wrap(ret[0]);
+    }
+    /**
+     * End the schedule at the call boundary and let the same renderer finish its tails.
+     * @param {number} sample_rate
+     * @param {string} presets_json
+     * @param {number} end_beat
+     * @returns {SongStream}
+     */
+    stream_with_tail(sample_rate, presets_json, end_beat) {
+        const val2 = +sample_rate;
+        const val3 = +end_beat;
+        const ptr0 = passStringToWasm0(presets_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.songdocument_stream_with_tail(this.__wbg_ptr, val2, ptr0, len0, val3);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SongStream.__wrap(ret[0]);
+    }
+    /**
+     * Prepare the same source for a track audition that bypasses song.solo.
+     * @returns {SongDocument}
+     */
+    without_instrument_solo() {
+        const ret = wasm.songdocument_without_instrument_solo(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SongDocument.__wrap(ret[0]);
     }
 }
 if (Symbol.dispose) SongDocument.prototype[Symbol.dispose] = SongDocument.prototype.free;

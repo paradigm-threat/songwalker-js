@@ -24,7 +24,13 @@ export interface PresetDescriptor {
     graph?: PresetNode;
     fallback?: InstrumentFallback;
     kitVoices?: KitVoice[];
+    /** Optional effects used by live preset audition. Songs set their own track effects. */
+    auditionEffects?: AuditionEffect[];
 }
+
+export type AuditionEffect =
+    | { Delay: { seconds: number; feedback: number; mix: number } }
+    | { Reverb: { room_size: number; damping: number; mix: number } };
 
 export interface KitVoice {
     id: string;
@@ -58,10 +64,19 @@ export type PresetNode =
 
 export type WaveformType = 'sine' | 'square' | 'sawtooth' | 'triangle' | 'additive';
 
+export type ModulationEnvelope = ADSRConfig & { depth: number };
+
 export interface OscillatorConfig {
     waveform: WaveformType;
     partials?: number[];
     brightness?: number;
+    cutoff?: number;
+    resonance?: number;
+    cutoff_envelope?: ModulationEnvelope;
+    pitch_envelope?: ModulationEnvelope;
+    glide?: number;
+    mod_wheel_cutoff?: number;
+    unison_detune?: number;
     lowpass?: number;
     highpass?: number;
     tremolo_rate?: number;

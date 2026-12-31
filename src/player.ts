@@ -38,8 +38,16 @@ export type SongMonitorMix = {
 
 export type SongPlaybackOptions = {
     startBeat?: number;
-    range?: { start: number; end: number; repeat?: boolean };
+    range?: { start: number; end: number; repeat?: boolean; ringOut?: boolean };
     mix?: SongMonitorMix;
+};
+
+type MidiAuditionVoice = {
+    voice: MidiVoice;
+    instrument: string;
+    preset?: string;
+    tuning: number;
+    keys: Map<number, string>;
 };
 
 /**
@@ -65,11 +73,16 @@ export class SongPlayer {
     private rangeStart = 0;
     private rangeEnd = 0;
     private repeating = false;
+    private ringOut = false;
+
+    private get renderEnd(): number {
+        return this.ringOut && this.stream ? this.stream.frames : this.rangeEnd;
+    }
     private monitorKey = '';
     private monitorGeneration = 0;
     private midiPreset?: { name: string; source: string; loaded: MidiPreset };
-    private readonly midiVoices = new Map<number, MidiVoice>();
-    private readonly midiTails: MidiVoice[] = [];
+    private readonly midiVoices = new Map<number, MidiAuditionVoice>();
+    private readonly midiTails: MidiAuditionVoice[] = [];
     private readonly midiParameters = new Map<string, number>();
     private readonly midiNodes = new Set<AudioBufferSourceNode>();
     private midiTimer: number | undefined;
@@ -151,7 +164,14 @@ export class SongPlayer {
     /** Hear the exact validated revision that the editor displays. */
     async playDocument(document: SongDocument, presetsJson = '[]', options: SongPlaybackOptions = {}): Promise<void> {
         await this.prepareChips(document.inspection());
-        return this.playStream(document.stream(this.SAMPLE_RATE, presetsJson), 0, options);
+        return this.playStream(this.documentStream(document, presetsJson, options), 0, options);
+    }
+
+    private documentStream(document: SongDocument, presetsJson: string, options: SongPlaybackOptions): SongStream {
+        const range = options.range;
+        return range?.ringOut && !range.repeat
+            ? document.stream_with_tail(this.SAMPLE_RATE, presetsJson, range.end)
+            : document.stream(this.SAMPLE_RATE, presetsJson);
     }
 
     private async prepareChips(source: string | unknown) {
@@ -208,9 +228,13 @@ export class SongPlayer {
         const previous = this.stream;
         if (!this.isPlaying || !previous) return;
         const startBeat = this.getCurrentBeat();
+        const ringOut = options.range?.ringOut && !options.range.repeat;
+        if (ringOut && presetsJson === undefined) {
+            throw new Error('Prepare instruments before replacing a track audition with effect tails.');
+        }
         const edited = presetsJson === undefined
             ? previous.edited_document(document)
-            : document.stream(this.SAMPLE_RATE, presetsJson);
+            : this.documentStream(document, presetsJson, options);
         if (this.playing && presetsJson === undefined && this.adoptWhileQueued(edited, previous, options)) return;
         return this.playStream(edited, 0, { ...options, startBeat }, presetsJson === undefined ? previous : undefined);
     }
@@ -219,7 +243,7 @@ export class SongPlayer {
         const range = options.range;
         const start = range ? this.beatToFrame(edited, range.start) : 0;
         const end = range ? this.beatToFrame(edited, range.end) : edited.frames;
-        if (this.repeating !== Boolean(range?.repeat) || start !== this.rangeStart ||
+        if (this.ringOut || range?.ringOut || this.repeating !== Boolean(range?.repeat) || start !== this.rangeStart ||
             (range && end !== this.rangeEnd) || end <= previous.position || edited.bpm !== previous.bpm) return false;
         this.applyMix(edited, options.mix);
         edited.reuse_earlier_state(previous, previous.position);
@@ -292,6 +316,7 @@ export class SongPlayer {
         this.rangeStart = begin;
         this.rangeEnd = end;
         this.repeating = range?.repeat ?? false;
+        this.ringOut = Boolean(range?.ringOut) && !this.repeating;
         this.bpm = stream.bpm;
         this.tuningHz = stream.tuning_hz;
         this.totalBeats = this.durationSeconds * this.bpm / 60;
@@ -299,18 +324,22 @@ export class SongPlayer {
     }
 
     get positionSeconds(): number {
+        return Math.min(this.audiblePositionSeconds(), this.rangeEnd / this.SAMPLE_RATE);
+    }
+
+    private audiblePositionSeconds(): number {
         if (!this.ctx || !this.playing) return this.offsetSeconds;
         const elapsed = Math.max(0, Math.min(this.ctx.currentTime, this.queuedUntil) - this.startTime);
         const position = this.offsetSeconds * this.SAMPLE_RATE + elapsed * this.SAMPLE_RATE;
         if (this.repeating && position >= this.rangeEnd) {
             return (this.rangeStart + (position - this.rangeEnd) % (this.rangeEnd - this.rangeStart)) / this.SAMPLE_RATE;
         }
-        return Math.min(position, this.rangeEnd) / this.SAMPLE_RATE;
+        return Math.min(position, this.renderEnd) / this.SAMPLE_RATE;
     }
 
     pause(): void {
         this.request += 1;
-        this.offsetSeconds = this.positionSeconds;
+        this.offsetSeconds = this.audiblePositionSeconds();
         this.seeking = false;
         this.stopSources();
         this.emitState();
@@ -362,6 +391,7 @@ export class SongPlayer {
         this.rangeStart = 0;
         this.rangeEnd = 0;
         this.repeating = false;
+        this.ringOut = false;
         this.renderedSamples = null;
         this.stream?.free();
         this.stream = null;
@@ -370,7 +400,7 @@ export class SongPlayer {
 
     private startStream(): void {
         this.seeking = false;
-        if (!this.ctx || !this.stream || this.offsetSeconds >= this.rangeEnd / this.SAMPLE_RATE) {
+        if (!this.ctx || !this.stream || this.offsetSeconds >= this.renderEnd / this.SAMPLE_RATE) {
             this.emitState();
             return;
         }
@@ -387,26 +417,27 @@ export class SongPlayer {
         const { ctx, stream, gainNode } = this;
         if (!ctx || !stream || !gainNode || !this.playing) return;
         const now = ctx.currentTime;
-        if (now > this.queuedUntil && (this.repeating || stream.position < this.rangeEnd)) {
+        const renderEnd = this.renderEnd;
+        if (now > this.queuedUntil && (this.repeating || stream.position < renderEnd)) {
             // Freeze the audible playhead through a browser scheduling stall.
             this.offsetSeconds = stream.position / this.SAMPLE_RATE;
             this.startTime = now + 0.02;
             this.queuedUntil = this.startTime;
         }
-        while ((this.repeating || stream.position < this.rangeEnd) && this.queuedUntil < now + 0.25) {
-            const count = this.repeating ? 4096 : Math.min(4096, this.rangeEnd - stream.position);
+        while ((this.repeating || stream.position < renderEnd) && this.queuedUntil < now + 0.25) {
+            const count = this.repeating ? 4096 : Math.min(4096, renderEnd - stream.position);
             const buffer = ctx.createBuffer(2, count, this.SAMPLE_RATE);
             const left = buffer.getChannelData(0);
             const right = buffer.getChannelData(1);
             let written = 0;
             while (written < count) {
-                if (stream.position === this.rangeEnd) {
+                if (this.repeating && stream.position === this.rangeEnd) {
                     stream.seek(this.rangeStart);
                     stream.remember_loop_start();
                 }
                 const start = stream.position;
                 const window = this.metering ? Math.ceil(this.SAMPLE_RATE / 50) : count;
-                const samples = stream.next_stereo(Math.min(window, count - written, this.rangeEnd - start));
+                const samples = stream.next_stereo(Math.min(window, count - written, renderEnd - start));
                 const frames = samples.length / 2;
                 for (let i = 0; i < frames; i++) {
                     left[written + i] = samples[i * 2];
@@ -435,7 +466,7 @@ export class SongPlayer {
             node.onended = () => {
                 if (!this.nodes.delete(node)) return;
                 node.disconnect();
-                if (!this.nodes.size && this.stream && !this.repeating && this.stream.position >= this.rangeEnd) {
+                if (!this.nodes.size && this.stream && !this.repeating && this.stream.position >= this.renderEnd) {
                     this.offsetSeconds = this.rangeEnd / this.SAMPLE_RATE;
                     this.stopSources();
                     this.emitState();
@@ -515,19 +546,44 @@ export class SongPlayer {
         preset?: { name: string; json: string }): void {
         const audio = this.audioContext();
         if (audio.state !== 'running') void audio.resume().catch(() => {});
+        const matches = (active: MidiAuditionVoice) => active.instrument === instrumentJson &&
+            active.preset === preset?.json && active.tuning === tuning;
+        const active = Array.from(this.midiVoices.entries()).find(([, note]) => matches(note));
+        if (active) {
+            const [key, note] = active;
+            if (key !== pitch && note.voice.glide_to(spelling, tuning)) {
+                this.midiVoices.delete(key);
+                this.releaseMidiNote(pitch);
+                note.keys.delete(pitch);
+                note.keys.set(pitch, spelling);
+                this.midiVoices.set(pitch, note);
+                return;
+            }
+            if (key === pitch && note.voice.restart_mono_note(spelling, velocity, tuning)) return;
+        }
         this.releaseMidiNote(pitch);
         if (this.midiVoices.size >= 32) return;
-        if (preset && (this.midiPreset?.name !== preset.name || this.midiPreset.source !== preset.json)) {
-            const loaded = new MidiPreset(preset.name, preset.json);
-            this.midiPreset?.loaded.free();
-            this.midiPreset = { name: preset.name, source: preset.json, loaded };
+        const tailIndex = this.midiTails.findIndex(tail => matches(tail)
+            && tail.voice.restart_mono_note(spelling, velocity, tuning));
+        if (tailIndex >= 0) {
+            const [note] = this.midiTails.splice(tailIndex, 1);
+            note.keys.set(pitch, spelling);
+            this.midiVoices.set(pitch, note);
+        } else {
+            if (preset && (this.midiPreset?.name !== preset.name || this.midiPreset.source !== preset.json)) {
+                const loaded = new MidiPreset(preset.name, preset.json);
+                this.midiPreset?.loaded.free();
+                this.midiPreset = { name: preset.name, source: preset.json, loaded };
+            }
+            const voice = preset
+                ? this.midiPreset!.loaded.start(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson)
+                : new MidiVoice(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson);
+            if (voice.finished) { voice.free(); return; }
+            for (const [name, value] of this.midiParameters) voice.set_parameter(name, value);
+            this.midiVoices.set(pitch, {
+                voice, instrument: instrumentJson, preset: preset?.json, tuning, keys: new Map([[pitch, spelling]]),
+            });
         }
-        const voice = preset
-            ? this.midiPreset!.loaded.start(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson)
-            : new MidiVoice(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson);
-        if (voice.finished) { voice.free(); return; }
-        for (const [name, value] of this.midiParameters) voice.set_parameter(name, value);
-        this.midiVoices.set(pitch, voice);
         if (this.midiTimer === undefined) {
             this.midiQueuedUntil = audio.currentTime;
             this.midiTimer = window.setInterval(() => this.queueMidi(), 8);
@@ -536,24 +592,31 @@ export class SongPlayer {
     }
 
     releaseMidiNote(pitch: number): void {
-        const voice = this.midiVoices.get(pitch);
-        if (!voice) return;
+        const active = this.midiVoices.get(pitch);
+        for (const note of this.midiVoices.values()) note.keys.delete(pitch);
+        if (!active) return;
         this.midiVoices.delete(pitch);
-        voice.release();
-        if (this.midiTails.length >= 32) this.midiTails.shift()?.free();
-        this.midiTails.push(voice);
+        const previous = Array.from(active.keys.entries()).at(-1);
+        if (previous && active.voice.glide_to(previous[1], active.tuning)) {
+            this.midiVoices.set(previous[0], active);
+        } else {
+            active.voice.release();
+            if (this.midiTails.length >= 32) this.midiTails.shift()?.voice.free();
+            this.midiTails.push(active);
+        }
     }
 
     setMidiParameter(placements: number[], name: string, value: number): void {
         this.midiParameters.set(name, value);
-        for (const voice of [...this.midiVoices.values(), ...this.midiTails]) voice.set_parameter(name, value);
+        for (const { voice } of this.midiVoices.values()) voice.set_parameter(name, value);
+        for (const { voice } of this.midiTails) voice.set_parameter(name, value);
         this.stream?.set_live_parameter(Uint32Array.from(placements), name, value);
     }
 
     clearMidiParameters(): void {
         for (const [name] of this.midiParameters) {
             const value = ({ volume: 1, expression: 1, pitchBend: 0 } as Record<string, number>)[name];
-            for (const voice of [...this.midiVoices.values(), ...this.midiTails]) {
+            for (const voice of [...this.midiVoices.values(), ...this.midiTails].map(note => note.voice)) {
                 if (value !== undefined) voice.set_parameter(name, value);
                 else voice.clear_parameter(name);
             }
@@ -565,7 +628,7 @@ export class SongPlayer {
     private queueMidi(): void {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running') return;
-        const voices = [...this.midiVoices.values(), ...this.midiTails];
+        const voices = [...this.midiVoices.values(), ...this.midiTails].map(note => note.voice);
         if (!voices.length) {
             window.clearInterval(this.midiTimer);
             this.midiTimer = undefined;
@@ -589,11 +652,11 @@ export class SongPlayer {
             node.start(this.midiQueuedUntil);
             this.midiQueuedUntil += buffer.duration;
         }
-        for (const [pitch, voice] of this.midiVoices) {
+        for (const [pitch, { voice }] of this.midiVoices) {
             if (voice.finished) { this.midiVoices.delete(pitch); voice.free(); }
         }
         for (let index = this.midiTails.length - 1; index >= 0; index--) {
-            if (this.midiTails[index].finished) this.midiTails.splice(index, 1)[0].free();
+            if (this.midiTails[index].voice.finished) this.midiTails.splice(index, 1)[0].voice.free();
         }
     }
 
@@ -602,8 +665,8 @@ export class SongPlayer {
         this.previewGeneration++;
         window.clearInterval(this.midiTimer);
         this.midiTimer = undefined;
-        for (const voice of this.midiVoices.values()) voice.free();
-        for (const voice of this.midiTails) voice.free();
+        for (const { voice } of this.midiVoices.values()) voice.free();
+        for (const { voice } of this.midiTails) voice.free();
         this.midiVoices.clear();
         this.midiPreset?.loaded.free();
         this.midiPreset = undefined;

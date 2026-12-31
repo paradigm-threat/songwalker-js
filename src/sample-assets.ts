@@ -67,13 +67,17 @@ async function download(
     }
 }
 
-export const fetchAsset: AssetReader = async (url, limit, digest) => {
-    const bytes = await download(url, limit, 10_000);
-    if (digest && (!HEX_DIGEST.test(digest) || await digestHex(bytes) !== digest.toLowerCase())) {
-        throw new Error('Sample asset does not match its SHA-256 digest');
-    }
-    return bytes;
-};
+export function assetReader(signal?: AbortSignal): AssetReader {
+    return async (url, limit, digest) => {
+        const bytes = await download(url, limit, 10_000, signal);
+        if (digest && (!HEX_DIGEST.test(digest) || await digestHex(bytes) !== digest.toLowerCase())) {
+            throw new Error('Sample asset does not match its SHA-256 digest');
+        }
+        return bytes;
+    };
+}
+
+export const fetchAsset = assetReader();
 
 function indexUrl(value: string, base: string): URL {
     const url = new URL(value, base);

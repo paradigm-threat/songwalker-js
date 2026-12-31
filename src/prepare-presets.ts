@@ -1,8 +1,8 @@
 import { validateKitBindings, type KitBinding } from './kit-voices.js';
 import { inspect_song_package } from './wasm/songwalker_core.js';
 import { PresetLoader } from './preset-loader.js';
-import type { ADSRConfig, PresetDescriptor, PresetNode, SamplerConfig, WaveformType } from './preset-types.js';
-import { pinnedAssets, SampleAssetCache, type AssetReader, type SampleLibrary } from './sample-assets.js';
+import type { ADSRConfig, ModulationEnvelope, PresetDescriptor, PresetNode, SamplerConfig, WaveformType } from './preset-types.js';
+import { assetReader, pinnedAssets, SampleAssetCache, type AssetReader, type SampleLibrary } from './sample-assets.js';
 
 const MAX_PRESETS = 128;
 const MAX_PCM_FRAMES = 3_000_000;
@@ -56,6 +56,13 @@ interface SynthInstrument {
     waveform: WaveformType;
     partials?: number[];
     brightness?: number;
+    cutoff?: number;
+    resonance?: number;
+    cutoff_envelope?: ModulationEnvelope;
+    pitch_envelope?: ModulationEnvelope;
+    glide?: number;
+    mod_wheel_cutoff?: number;
+    unison_detune?: number;
     lowpass?: number;
     highpass?: number;
     tremolo_rate?: number;
@@ -168,6 +175,12 @@ export class SongPresetPreparation {
         const alias = name.slice(0, Math.max(0, separator));
         const library = libraries.get(alias);
         if (!library) {
+            if (/^https?:\/\//.test(name)) {
+                const loader = options.readAsset || options.signal
+                    ? this.defaultLoader.withAssetReader(options.readAsset ?? assetReader(options.signal))
+                    : this.defaultLoader;
+                return { ...await loader.loadLinkedPreset(name), loader };
+            }
             let loader = scoped.get('');
             if (!loader) {
                 loader = options.readAsset ? this.defaultLoader.withAssetReader(options.readAsset) : this.defaultLoader;
@@ -219,7 +232,8 @@ export class SongPresetPreparation {
                     throw mappingError;
                 }
                 const plan = await prepareInstrument(preset.node ?? preset.graph, loader, presetUrl, budget, options.signal);
-                presets.push({ name, presetType: 'composite', ...plan });
+                presets.push({ name, presetType: 'composite', ...plan,
+                    ...(preset.auditionEffects && { audition_effects: preset.auditionEffects }) });
             } catch (error) {
                 if (options.signal?.aborted) throw options.signal.reason;
                 if (mappingError) throw mappingError;
@@ -322,6 +336,10 @@ function prepareEnvelope(envelope?: ADSRConfig): ADSRConfig | undefined {
     };
 }
 
+function prepareModulationEnvelope(envelope: ModulationEnvelope, maxDepth: number): ModulationEnvelope {
+    return { ...prepareEnvelope(envelope)!, depth: ranged(envelope.depth, -maxDepth, maxDepth, 'modulation depth') };
+}
+
 async function prepareInstrument(
     node: PresetNode | undefined,
     loader: PresetLoader,
@@ -356,7 +374,8 @@ async function prepareInstrument(
     }
     if (node.type === 'oscillator') {
         const { waveform, envelope, detune, mixer, partials, brightness, lowpass, highpass, tremolo_rate,
-            tremolo_depth, vibrato_depth, filter_motion } = node.config;
+            tremolo_depth, vibrato_depth, filter_motion, cutoff, resonance, cutoff_envelope,
+            pitch_envelope, glide, mod_wheel_cutoff, unison_detune } = node.config;
         if (filter_motion !== undefined && filter_motion > 0 && lowpass === undefined) {
             throw new Error('Filter motion requires a low-pass cutoff');
         }
@@ -370,6 +389,13 @@ async function prepareInstrument(
             ...(partials && { partials: partials.map(level => ranged(level, 0, 1, 'partial gain')) }),
             ...(brightness !== undefined && { brightness: ranged(brightness, 0, 1, 'brightness') }),
             ...(lowpass !== undefined && { lowpass: ranged(lowpass, 20, 20_000, 'low-pass cutoff') }),
+            ...(cutoff !== undefined && { cutoff: ranged(cutoff, 0, 127, 'cutoff') }),
+            ...(resonance !== undefined && { resonance: ranged(resonance, 0, 127, 'resonance') }),
+            ...(cutoff_envelope && { cutoff_envelope: prepareModulationEnvelope(cutoff_envelope, 1) }),
+            ...(pitch_envelope && { pitch_envelope: prepareModulationEnvelope(pitch_envelope, 4800) }),
+            ...(glide !== undefined && { glide: ranged(glide, 0, 2, 'glide time') }),
+            ...(unison_detune !== undefined && { unison_detune: ranged(unison_detune, 0, 50, 'unison detune') }),
+            ...(mod_wheel_cutoff !== undefined && { mod_wheel_cutoff: ranged(mod_wheel_cutoff, 0, 127, 'mod wheel cutoff range') }),
             ...(highpass !== undefined && { highpass: ranged(highpass, 20, 20_000, 'high-pass cutoff') }),
             ...(tremolo_rate !== undefined && { tremolo_rate: ranged(tremolo_rate, .01, 20, 'tremolo rate') }),
             ...(tremolo_depth !== undefined && { tremolo_depth: ranged(tremolo_depth, 0, 1, 'tremolo amount') }),
