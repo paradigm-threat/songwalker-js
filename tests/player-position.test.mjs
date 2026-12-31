@@ -84,6 +84,62 @@ test('the song renderer carries shared instrument identity through nested calls'
     } finally { full.free(); muted.free(); audition.free(); doc.free(); }
 });
 
+test('Play Once drains the selected call tail without advancing into later notes', async () => {
+    const phrase = `
+        const tone = Oscillator({type: 'sine', gain: 0.3, release: 0.01});
+        song.beatsPerMinute = 120;
+        song.return = { bus: 'echo', gain: 0.4, effects: [Delay({ beats: 1, mix: 1 })] };
+        1
+        ping() 0.25;
+        track ping() { track.instrument = tone; track.send = 'echo'; A3@0.15 0.25 }
+    `;
+    const later = `answer(); track answer() { track.instrument = tone; E6@3 3 }`;
+    const document = new SongDocument(phrase + later);
+    const reference = new SongDocument(phrase);
+    const player = new SongPlayer();
+    const tail = document.stream_with_tail(44100, '[]', 1.25);
+    const expected = reference.stream_with_tail(44100, '[]', 1.25);
+    try {
+        assert.equal(tail.frames, expected.frames);
+        tail.seek(22050);
+        expected.seek(22050);
+        while (tail.position < tail.frames) assert.deepEqual(tail.next_stereo(2048), expected.next_stereo(2048));
+        await player.playDocument(document, '[]', { range: { start: 1, end: 1.25, ringOut: true } });
+        const context = TestAudioContext.latest;
+        const frameLength = context.sources[0].buffer.getChannelData(0).length;
+        assert.ok(frameLength > 0);
+        for (let i = 1; i <= 36; i++) {
+            context.currentTime = i / 8;
+            player.queueBlocks();
+            for (const node of context.sources) {
+                if (node.time + node.buffer.duration <= context.currentTime) node.onended?.();
+            }
+        }
+        const audio = context.sources.flatMap(node => Array.from(node.buffer.getChannelData(0)));
+        assert.equal(audio.length, tail.frames - 22050);
+        assert.ok(audio.slice(5513).some(sample => Math.abs(sample) > 0.01), 'the tail should contain the audible delay');
+        assert.ok(Math.abs(player.getCurrentBeat() - 1.25) < 1e-4);
+        assert.equal(player.isPlaying, false);
+
+        const next = context.sources.length;
+        await player.playDocument(document, '[]', { range: { start: 1, end: 1.25, ringOut: true } });
+        context.currentTime = context.sources[next].time + 0.2;
+        player.pause();
+        assert.ok(Math.abs(player.getCurrentBeat() - 1.25) < 1e-4, 'the playhead stays on the boundary during a tail');
+        const resumed = context.sources.length;
+        await player.resume();
+        expected.seek(22050 + 8820);
+        const continuation = expected.next_stereo(512).filter((_, index) => index % 2 === 0);
+        assert.deepEqual(context.sources[resumed].buffer.getChannelData(0).slice(0, 512), continuation);
+    } finally {
+        player.stop();
+        tail.free();
+        expected.free();
+        document.free();
+        reference.free();
+    }
+});
+
 test('a call loop wraps at the exact sample and the edited score is heard at its song position', async () => {
     const player = new SongPlayer();
     const doc = new SongDocument(routedSong);
