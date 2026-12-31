@@ -8,6 +8,7 @@
 import {
     SongStream,
     MidiVoice,
+    MidiPreset,
     type SongDocument,
     render_song_wav,
     render_song_wav_with_presets,
@@ -66,6 +67,7 @@ export class SongPlayer {
     private repeating = false;
     private monitorKey = '';
     private monitorGeneration = 0;
+    private midiPreset?: { name: string; source: string; loaded: MidiPreset };
     private readonly midiVoices = new Map<number, MidiVoice>();
     private readonly midiTails: MidiVoice[] = [];
     private readonly midiParameters = new Map<string, number>();
@@ -508,13 +510,22 @@ export class SongPlayer {
         return this.totalBeats;
     }
 
-    /** Audition a held MIDI key on the shared oscillator and filter engine. */
-    midiNote(pitch: number, spelling: string, velocity: number, instrumentJson: string, tuning = this.tuningHz): void {
+    /** Audition a held MIDI key on the shared synth and preset engines. */
+    midiNote(pitch: number, spelling: string, velocity: number, instrumentJson: string, tuning = this.tuningHz,
+        preset?: { name: string; json: string }): void {
         const audio = this.audioContext();
         if (audio.state !== 'running') void audio.resume().catch(() => {});
         this.releaseMidiNote(pitch);
         if (this.midiVoices.size >= 32) return;
-        const voice = new MidiVoice(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson);
+        if (preset && (this.midiPreset?.name !== preset.name || this.midiPreset.source !== preset.json)) {
+            const loaded = new MidiPreset(preset.name, preset.json);
+            this.midiPreset?.loaded.free();
+            this.midiPreset = { name: preset.name, source: preset.json, loaded };
+        }
+        const voice = preset
+            ? this.midiPreset!.loaded.start(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson)
+            : new MidiVoice(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson);
+        if (voice.finished) { voice.free(); return; }
         for (const [name, value] of this.midiParameters) voice.set_parameter(name, value);
         this.midiVoices.set(pitch, voice);
         if (this.midiTimer === undefined) {
@@ -578,6 +589,9 @@ export class SongPlayer {
             node.start(this.midiQueuedUntil);
             this.midiQueuedUntil += buffer.duration;
         }
+        for (const [pitch, voice] of this.midiVoices) {
+            if (voice.finished) { this.midiVoices.delete(pitch); voice.free(); }
+        }
         for (let index = this.midiTails.length - 1; index >= 0; index--) {
             if (this.midiTails[index].finished) this.midiTails.splice(index, 1)[0].free();
         }
@@ -591,6 +605,8 @@ export class SongPlayer {
         for (const voice of this.midiVoices.values()) voice.free();
         for (const voice of this.midiTails) voice.free();
         this.midiVoices.clear();
+        this.midiPreset?.loaded.free();
+        this.midiPreset = undefined;
         this.midiTails.length = 0;
         this.clearMidiParameters();
         for (const node of this.midiNodes) {

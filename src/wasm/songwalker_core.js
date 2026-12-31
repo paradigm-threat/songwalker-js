@@ -39,9 +39,85 @@ export class ExportedMidi {
 if (Symbol.dispose) ExportedMidi.prototype[Symbol.dispose] = ExportedMidi.prototype.free;
 
 /**
- * One live built-in oscillator voice for real-time MIDI audition.
+ * Loaded once per instrument selection. Individual notes share its sample buffers.
+ */
+export class MidiPreset {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        MidiPresetFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_midipreset_free(ptr, 0);
+    }
+    /**
+     * @param {string} name
+     * @param {string} presets
+     */
+    constructor(name, presets) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(presets, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.midipreset_new(ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        MidiPresetFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {string} pitch
+     * @param {number} velocity
+     * @param {number} tuning_hz
+     * @param {number} rate
+     * @param {string} instrument
+     * @returns {MidiVoice}
+     */
+    start(pitch, velocity, tuning_hz, rate, instrument) {
+        const val3 = +velocity;
+        const val4 = +tuning_hz;
+        const val5 = +rate;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(pitch, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(instrument, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.midipreset_start(this.__wbg_ptr, ptr0, len0, val3, val4, val5, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return MidiVoice.__wrap(ret[0]);
+    }
+}
+if (Symbol.dispose) MidiPreset.prototype[Symbol.dispose] = MidiPreset.prototype.free;
+
+/**
+ * One held MIDI note, including all of its prepared preset layers.
  */
 export class MidiVoice {
+    static __wrap(ptr) {
+        const obj = Object.create(MidiVoice.prototype);
+        obj.__wbg_ptr = ptr;
+        MidiVoiceFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -1610,6 +1686,9 @@ function __wbg_get_imports() {
 const ExportedMidiFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_exportedmidi_free(ptr, 1));
+const MidiPresetFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_midipreset_free(ptr, 1));
 const MidiVoiceFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_midivoice_free(ptr, 1));

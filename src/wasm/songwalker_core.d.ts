@@ -10,7 +10,17 @@ export class ExportedMidi {
 }
 
 /**
- * One live built-in oscillator voice for real-time MIDI audition.
+ * Loaded once per instrument selection. Individual notes share its sample buffers.
+ */
+export class MidiPreset {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(name: string, presets: string);
+    start(pitch: string, velocity: number, tuning_hz: number, rate: number, instrument: string): MidiVoice;
+}
+
+/**
+ * One held MIDI note, including all of its prepared preset layers.
  */
 export class MidiVoice {
     free(): void;
@@ -274,6 +284,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_exportedmidi_free: (a: number, b: number) => void;
+    readonly __wbg_midipreset_free: (a: number, b: number) => void;
     readonly __wbg_midivoice_free: (a: number, b: number) => void;
     readonly __wbg_notemove_free: (a: number, b: number) => void;
     readonly __wbg_realtimesession_free: (a: number, b: number) => void;
@@ -298,6 +309,8 @@ export interface InitOutput {
     readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly inspect_song_package: (a: number, b: number) => [number, number, number];
     readonly instrument_editor_schema: (a: number, b: number) => [number, number, number, number];
+    readonly midipreset_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly midipreset_start: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly midivoice_clear_parameter: (a: number, b: number, c: number) => void;
     readonly midivoice_finished: (a: number) => number;
     readonly midivoice_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
