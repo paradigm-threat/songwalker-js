@@ -1,3 +1,4 @@
+import type { PhraseAnalysisRef } from './phrase-analysis.js';
 /**
  * TypeScript types mirroring the Rust preset system.
  *
@@ -97,6 +98,11 @@ export interface PhraseSettings {
     slideMs: number;
     restartOnNote: boolean;
     loopSource: boolean;
+    /** Omitted by older presets to retain their original correction behavior. */
+    autoTune?: 'off' | 'halfStep' | 'quarterStep';
+    pitchOffsetCents?: number;
+    retuneMs?: number;
+    unpitchedRoot?: number;
     correction: number;
     expression: number;
     tuning: number;
@@ -112,6 +118,7 @@ export interface PhraseSettings {
 
 export interface PhrasePlayback {
     version: 1;
+    analysis?: PhraseAnalysisRef;
     contour: Array<{ at: number; hz: number; referenceHz?: number }>;
     config: PhraseSettings;
 }

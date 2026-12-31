@@ -186,6 +186,11 @@ export class PresetLoader {
     }
 
     /** Set the AudioContext used for decoding audio samples. */
+    readPhraseAnalysis(path: string, presetUrl: string, sha256: string): Promise<ArrayBuffer> {
+        if (!/^[a-f0-9]{64}$/.test(sha256)) throw Error('The analysis needs a valid digest.');
+        return this.read(new URL(path, presetUrl).href, 512 * 1024, sha256);
+    }
+
     withAssetReader(readAsset: AssetReader): PresetLoader {
         const loader = new PresetLoader(this.baseUrl, { indexUrl: this.indexUrl, readAsset });
         const context = this.getAudioContext();
