@@ -30,6 +30,7 @@ export type {
     LibraryIndex,
     CatalogEntry,
 } from './preset-types.js';
+export type { PhrasePlayback, PhraseSettings } from './preset-types.js';
 
 // ── Preset Loader ────────────────────────────────────────
 export {

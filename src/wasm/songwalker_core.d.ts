@@ -9,6 +9,16 @@ export class ExportedMidi {
     warnings(): string[];
 }
 
+export class MidiPhrase {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    note_off(key: number): void;
+    note_on(key: number, velocity: number): void;
+    render(frames: number): Float32Array;
+    readonly sounding: boolean;
+}
+
 /**
  * Loaded once per instrument selection. Individual notes share its sample buffers.
  */
@@ -16,6 +26,7 @@ export class MidiPreset {
     free(): void;
     [Symbol.dispose](): void;
     constructor(name: string, presets: string);
+    phrase(rate: number): MidiPhrase | undefined;
     start(pitch: string, velocity: number, tuning_hz: number, rate: number, instrument: string): MidiVoice;
 }
 
@@ -297,6 +308,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_exportedmidi_free: (a: number, b: number) => void;
+    readonly __wbg_midiphrase_free: (a: number, b: number) => void;
     readonly __wbg_midipreset_free: (a: number, b: number) => void;
     readonly __wbg_midivoice_free: (a: number, b: number) => void;
     readonly __wbg_notemove_free: (a: number, b: number) => void;
@@ -322,7 +334,12 @@ export interface InitOutput {
     readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly inspect_song_package: (a: number, b: number) => [number, number, number];
     readonly instrument_editor_schema: (a: number, b: number) => [number, number, number, number];
+    readonly midiphrase_note_off: (a: number, b: number) => void;
+    readonly midiphrase_note_on: (a: number, b: number, c: number) => void;
+    readonly midiphrase_render: (a: number, b: number) => [number, number];
+    readonly midiphrase_sounding: (a: number) => number;
     readonly midipreset_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly midipreset_phrase: (a: number, b: number) => [number, number, number];
     readonly midipreset_start: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly midivoice_clear_parameter: (a: number, b: number, c: number) => void;
     readonly midivoice_finished: (a: number) => number;
