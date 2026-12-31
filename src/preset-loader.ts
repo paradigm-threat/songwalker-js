@@ -210,6 +210,18 @@ export class PresetLoader {
         return index;
     }
 
+    /** Load a legacy catalog preset by its canonical descriptor URL. */
+    async loadLinkedPreset(reference: string): Promise<{ preset: PresetDescriptor; presetUrl: string }> {
+        const url = new URL(reference);
+        const loopback = url.protocol === 'http:' && url.origin === globalThis.location?.origin
+            && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+        if ((!loopback && url.protocol !== 'https:') || url.username || url.password || url.hash || url.search
+            || !url.pathname.endsWith('.json')) {
+            throw new Error('A linked preset requires an HTTPS descriptor URL.');
+        }
+        return { preset: await this._fetchPreset(url.href, url.href), presetUrl: url.href };
+    }
+
     /** Resolve a direct preset or an explicitly named sub-index path. */
     async loadIndexedPreset(name: string, indexUrl = this.indexUrl): Promise<{ preset: PresetDescriptor; presetUrl: string }> {
         const parts = name.split('/');

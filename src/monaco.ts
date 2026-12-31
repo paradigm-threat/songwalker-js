@@ -166,6 +166,14 @@ export const completionItems: Omit<monaco.languages.CompletionItem, 'range'>[] =
         documentation: 'Loads a preset from the catalog. Preset assets are prepared before playback.',
     },
     {
+        label: 'Muted',
+        kind: 1,
+        insertText: 'Muted(${1:Oscillator()})',
+        insertTextRules: 4,
+        detail: 'Keep an instrument definition but render its binding silently',
+        documentation: 'Song playback skips sound assets used only by this binding. The focused rack row can still audition the original definition.',
+    },
+    {
         label: 'Voice',
         kind: 1,
         insertText: "Voice({preset: '${1|soft,bright,robot|}'})",

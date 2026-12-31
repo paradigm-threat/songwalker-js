@@ -26,9 +26,14 @@ export class MidiVoice {
     free(): void;
     [Symbol.dispose](): void;
     clear_parameter(name: string): void;
+    glide_to(pitch: string, tuning_hz: number): boolean;
     constructor(pitch: string, velocity: number, tuning_hz: number, rate: number, instrument: string);
     release(): void;
     render(frames: number): Float32Array;
+    /**
+     * Reuse the single synth voice and keep delay/reverb running across a new attack.
+     */
+    restart_mono_note(pitch: string, velocity: number, tuning_hz: number): boolean;
     set_parameter(name: string, value: number): void;
     readonly finished: boolean;
 }
@@ -104,6 +109,14 @@ export class SongDocument {
     quality_render(sample_rate: number, presets_json: string, seconds: number): string;
     quality_score(rules_json: string): string;
     stream(sample_rate: number, presets_json: string): SongStream;
+    /**
+     * End the schedule at the call boundary and let the same renderer finish its tails.
+     */
+    stream_with_tail(sample_rate: number, presets_json: string, end_beat: number): SongStream;
+    /**
+     * Prepare the same source for a track audition that bypasses song.solo.
+     */
+    without_instrument_solo(): SongDocument;
 }
 
 /**
@@ -313,9 +326,11 @@ export interface InitOutput {
     readonly midipreset_start: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly midivoice_clear_parameter: (a: number, b: number, c: number) => void;
     readonly midivoice_finished: (a: number) => number;
+    readonly midivoice_glide_to: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly midivoice_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly midivoice_release: (a: number) => void;
     readonly midivoice_render: (a: number, b: number) => [number, number];
+    readonly midivoice_restart_mono_note: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly midivoice_set_parameter: (a: number, b: number, c: number, d: number) => void;
     readonly notemove_exact: (a: number, b: number, c: number) => [number, number, number];
     readonly notemove_preview: (a: number, b: number, c: number) => [number, number, number];
@@ -356,6 +371,8 @@ export interface InitOutput {
     readonly songdocument_quality_render: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly songdocument_quality_score: (a: number, b: number, c: number) => [number, number, number, number];
     readonly songdocument_stream: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly songdocument_stream_with_tail: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly songdocument_without_instrument_solo: (a: number) => [number, number, number];
     readonly songstream_adopt_loop_monitor: (a: number, b: number) => void;
     readonly songstream_bpm: (a: number) => number;
     readonly songstream_clear_live_parameters: (a: number) => void;
