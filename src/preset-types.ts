@@ -106,11 +106,13 @@ export interface PhraseSettings {
     releaseMs: number;
     velocityResponse: number;
     overlapSlide: boolean;
+    followSourceClock?: boolean;
+    reviewBends?: Array<{ start: number; end: number }>;
 }
 
 export interface PhrasePlayback {
     version: 1;
-    contour: Array<{ at: number; hz: number }>;
+    contour: Array<{ at: number; hz: number; referenceHz?: number }>;
     config: PhraseSettings;
 }
 
