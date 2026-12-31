@@ -1,5 +1,43 @@
 /* @ts-self-types="./songwalker_core.d.ts" */
 
+export class ExportedMidi {
+    static __wrap(ptr) {
+        const obj = Object.create(ExportedMidi.prototype);
+        obj.__wbg_ptr = ptr;
+        ExportedMidiFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ExportedMidiFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_exportedmidi_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    bytes() {
+        const ret = wasm.exportedmidi_bytes(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {string[]}
+     */
+    warnings() {
+        const ret = wasm.exportedmidi_warnings(this.__wbg_ptr);
+        var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) ExportedMidi.prototype[Symbol.dispose] = ExportedMidi.prototype.free;
+
 /**
  * One live built-in oscillator voice for real-time MIDI audition.
  */
@@ -1115,6 +1153,20 @@ export function core_version() {
 }
 
 /**
+ * @param {string} source
+ * @returns {ExportedMidi}
+ */
+export function export_midi_file(source) {
+    const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.export_midi_file(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ExportedMidi.__wrap(ret[0]);
+}
+
+/**
  * WASM-exposed: query the compilation state at a given cursor byte offset.
  *
  * Returns a JSON object with the active instrument, BPM, tuning, note length,
@@ -1133,6 +1185,32 @@ export function get_instrument_at_cursor(source, cursor_byte_offset) {
         throw takeFromExternrefTable0(ret[1]);
     }
     return takeFromExternrefTable0(ret[0]);
+}
+
+/**
+ * Standard MIDI File conversion uses the same Rust compiler as playback.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {string}
+ */
+export function import_midi_file(bytes) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.import_midi_file(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
 }
 
 /**
@@ -1529,6 +1607,9 @@ function __wbg_get_imports() {
     };
 }
 
+const ExportedMidiFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_exportedmidi_free(ptr, 1));
 const MidiVoiceFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_midivoice_free(ptr, 1));
@@ -1565,6 +1646,17 @@ function getArrayF32FromWasm0(ptr, len) {
 function getArrayF64FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+function getArrayJsValueFromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    const mem = getDataViewMemory0();
+    const result = [];
+    for (let i = ptr; i < ptr + 4 * len; i += 4) {
+        result.push(wasm.__wbindgen_externrefs.get(mem.getUint32(i, true)));
+    }
+    wasm.__externref_drop_slice(ptr, len);
+    return result;
 }
 
 function getArrayU8FromWasm0(ptr, len) {

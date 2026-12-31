@@ -13,6 +13,7 @@ const preset = json({
     fallback: { waveform: 'sine', gain: 0.12, attack: 0.2 },
     node: { type: 'sampler', config: { zones: [
         { pitch: { rootNote: 69, fineTuneCents: 0 }, sampleRate: 22_050, loop: { start: 100, end: 900 },
+            velocityRange: { low: 1, high: 63 },
             audio: { type: 'external', path: 'sample.wav', sha256: digest(sample), codec: 'wav' } },
     ] }},
 });
@@ -78,6 +79,7 @@ test('matching mirror bytes are ready before playback and reused on a second sta
     assert.equal(zone.sampleRate, 44_100);
     assert.equal(zone.loopStart, 200);
     assert.equal(zone.loopEnd, 1800);
+    assert.deepEqual(zone.velocityRange, { low: 1, high: 63 });
     assert.ok(Math.abs(Math.max(...zone.samples) - 0.24) < 1e-6);
     assert.equal(calls.length, 6, 'each asset tries the corrupt primary, then the mirror');
     await prep.prepare(inspected.required_presets, { libraries, baseUrl });
@@ -115,6 +117,31 @@ test('the packaged runtime leaves an unmapped sample key silent', () => {
         assert.ok(stream.next_stereo(512).every(value => value === 0));
         stream.seek(sampleRate / 2);
         assert.ok(stream.next_stereo(512).some(value => Math.abs(value) > 0.01));
+    } finally {
+        stream.free();
+    }
+});
+
+test('the packaged runtime chooses the matching velocity layer', () => {
+    const source = `
+        const sampler = loadPreset("Project/Velocity");
+        song.beatsPerMinute = 120;
+        play(); track play() { track.instrument = sampler; A4*63@1 1 A4*64@1 1 }
+    `;
+    const sampleRate = 8000;
+    const key = { keyRangeLow: 69, keyRangeHigh: 69, rootNote: 69, fineTuneCents: 0, sampleRate };
+    const prepared = [{
+        name: 'Project/Velocity', isDrumKit: false,
+        zones: [
+            { ...key, velocityRange: { low: 1, high: 63 }, samples: Array(1024).fill(0.25) },
+            { ...key, velocityRange: { low: 64, high: 127 }, samples: Array(1024).fill(-0.25) },
+        ],
+    }];
+    const stream = new SongStream(source, sampleRate, json(prepared));
+    try {
+        assert.ok(stream.next_stereo(512).some(value => value > 0.01));
+        stream.seek(sampleRate / 2);
+        assert.ok(stream.next_stereo(512).some(value => value < -0.01));
     } finally {
         stream.free();
     }
@@ -232,7 +259,7 @@ library("Choir", "./index.json", "${digest(index)}");
 score(loadPreset("Choir/Soft Choir"));`;
     const builder = new SongArchiveBuilder('song.sw');
     builder.append('song.sw', text.encode(source));
-    builder.append('voice.sw', text.encode('track score(inst) { track.instrument = inst; A4@6 6 }'));
+    builder.append('voice.sw', text.encode('track score(inst) { track.instrument = inst; A4*48@6 6 }'));
     builder.append('index.json', text.encode(index), './index.json');
     builder.append('voices/preset.json', text.encode(preset), './voices/preset.json');
     builder.append('voices/sample.wav', sample, './voices/sample.wav');

@@ -1,6 +1,14 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class ExportedMidi {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    bytes(): Uint8Array;
+    warnings(): string[];
+}
+
 /**
  * One live built-in oscillator voice for real-time MIDI audition.
  */
@@ -177,6 +185,8 @@ export function compile_song(source: string): any;
  */
 export function core_version(): string;
 
+export function export_midi_file(source: string): ExportedMidi;
+
 /**
  * WASM-exposed: query the compilation state at a given cursor byte offset.
  *
@@ -185,6 +195,11 @@ export function core_version(): string;
  * which instrument to preview when a piano key is pressed.
  */
 export function get_instrument_at_cursor(source: string, cursor_byte_offset: number): any;
+
+/**
+ * Standard MIDI File conversion uses the same Rust compiler as playback.
+ */
+export function import_midi_file(bytes: Uint8Array | number[]): string;
 
 /**
  * Return the validated score and its editable source locations.
@@ -258,6 +273,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_exportedmidi_free: (a: number, b: number) => void;
     readonly __wbg_midivoice_free: (a: number, b: number) => void;
     readonly __wbg_notemove_free: (a: number, b: number) => void;
     readonly __wbg_realtimesession_free: (a: number, b: number) => void;
@@ -274,7 +290,11 @@ export interface InitOutput {
     readonly chip_register_spc_peaks: (a: number, b: number, c: number, d: number) => void;
     readonly compile_song: (a: number, b: number) => [number, number, number];
     readonly core_version: () => [number, number];
+    readonly export_midi_file: (a: number, b: number) => [number, number, number];
+    readonly exportedmidi_bytes: (a: number) => [number, number];
+    readonly exportedmidi_warnings: (a: number) => [number, number];
     readonly get_instrument_at_cursor: (a: number, b: number, c: number) => [number, number, number];
+    readonly import_midi_file: (a: number, b: number) => [number, number, number, number];
     readonly inspect_song: (a: number, b: number) => [number, number, number];
     readonly inspect_song_package: (a: number, b: number) => [number, number, number];
     readonly instrument_editor_schema: (a: number, b: number) => [number, number, number, number];
@@ -352,6 +372,7 @@ export interface InitOutput {
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __externref_drop_slice: (a: number, b: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

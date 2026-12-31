@@ -34,6 +34,7 @@ export interface PreparedSongPresets {
 interface LoadedZone {
     keyRangeLow: number;
     keyRangeHigh: number;
+    velocityRange?: { low: number; high: number };
     rootNote: number;
     fineTuneCents: number;
     fixedPitch?: boolean;
@@ -273,6 +274,13 @@ async function prepareSampler(
         const keyRangeLow = midi(zone.keyRange?.low ?? 0, 'zone bottom note');
         const keyRangeHigh = midi(zone.keyRange?.high ?? 127, 'zone top note');
         if (keyRangeLow > keyRangeHigh) throw new Error('Invalid sample zone range');
+        const velocityRange = zone.velocityRange && {
+            low: midi(zone.velocityRange.low, 'zone minimum velocity'),
+            high: midi(zone.velocityRange.high, 'zone maximum velocity'),
+        };
+        if (velocityRange && velocityRange.low > velocityRange.high) {
+            throw new Error('Invalid sample zone velocity range');
+        }
         const rootNote = midi(zone.pitch.rootNote, 'zone root note');
         const fineTuneCents = ranged(zone.pitch.fineTuneCents ?? 0, -1200, 1200, 'sample tuning');
         const buffer = await loader.decodeAudio(zone.audio, presetUrl, sourceRate);
@@ -298,7 +306,7 @@ async function prepareSampler(
                 samples[frame] += values[frame] / buffer.numberOfChannels;
             }
         }
-        zones.push({ keyRangeLow, keyRangeHigh, rootNote, fineTuneCents,
+        zones.push({ keyRangeLow, keyRangeHigh, rootNote, fineTuneCents, velocityRange,
             ...(zone.pitch.fixedPitch === true ? { fixedPitch: true } : {}),
             sampleRate: buffer.sampleRate, loopStart, loopEnd, samples });
     }
