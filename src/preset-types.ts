@@ -92,7 +92,31 @@ export type CompositeMode = 'layer' | 'split' | 'chain';
 
 // ── Sampler Config ───────────────────────────────────────
 
+export interface PhraseSettings {
+    polyphony: number;
+    slideMs: number;
+    restartOnNote: boolean;
+    loopSource: boolean;
+    correction: number;
+    expression: number;
+    tuning: number;
+    unvoicedGain: number;
+    speed: number;
+    attackMs: number;
+    releaseMs: number;
+    velocityResponse: number;
+    overlapSlide: boolean;
+}
+
+export interface PhrasePlayback {
+    version: 1;
+    contour: Array<{ at: number; hz: number }>;
+    config: PhraseSettings;
+}
+
 export interface SamplerConfig {
+    playbackMode?: 'classic' | 'phrase';
+    phrase?: PhrasePlayback;
     zones: SampleZone[];
     oneShot?: boolean;
     isDrumKit?: boolean;

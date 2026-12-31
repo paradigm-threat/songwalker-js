@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_exportedmidi_free: (a: number, b: number) => void;
+export const __wbg_midiphrase_free: (a: number, b: number) => void;
 export const __wbg_midipreset_free: (a: number, b: number) => void;
 export const __wbg_midivoice_free: (a: number, b: number) => void;
 export const __wbg_notemove_free: (a: number, b: number) => void;
@@ -27,7 +28,12 @@ export const import_midi_file: (a: number, b: number) => [number, number, number
 export const inspect_song: (a: number, b: number) => [number, number, number];
 export const inspect_song_package: (a: number, b: number) => [number, number, number];
 export const instrument_editor_schema: (a: number, b: number) => [number, number, number, number];
+export const midiphrase_note_off: (a: number, b: number) => void;
+export const midiphrase_note_on: (a: number, b: number, c: number) => void;
+export const midiphrase_render: (a: number, b: number) => [number, number];
+export const midiphrase_sounding: (a: number) => number;
 export const midipreset_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+export const midipreset_phrase: (a: number, b: number) => [number, number, number];
 export const midipreset_start: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
 export const midivoice_clear_parameter: (a: number, b: number, c: number) => void;
 export const midivoice_finished: (a: number) => number;

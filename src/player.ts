@@ -9,6 +9,7 @@ import {
     SongStream,
     MidiVoice,
     MidiPreset,
+    MidiPhrase,
     type SongDocument,
     render_song_wav,
     render_song_wav_with_presets,
@@ -80,7 +81,7 @@ export class SongPlayer {
     }
     private monitorKey = '';
     private monitorGeneration = 0;
-    private midiPreset?: { name: string; source: string; loaded: MidiPreset };
+    private midiPreset?: { name: string; source: string; loaded: MidiPreset; phrase?: MidiPhrase };
     private readonly midiVoices = new Map<number, MidiAuditionVoice>();
     private readonly midiTails: MidiAuditionVoice[] = [];
     private readonly midiParameters = new Map<string, number>();
@@ -546,6 +547,18 @@ export class SongPlayer {
         preset?: { name: string; json: string }): void {
         const audio = this.audioContext();
         if (audio.state !== 'running') void audio.resume().catch(() => {});
+        if (preset && (this.midiPreset?.name !== preset.name || this.midiPreset.source !== preset.json)) {
+            const loaded = new MidiPreset(preset.name, preset.json);
+            this.midiPreset?.phrase?.free();
+            this.midiPreset?.loaded.free();
+            this.midiPreset = { name: preset.name, source: preset.json, loaded, phrase: loaded.phrase(this.SAMPLE_RATE) };
+        }
+        if (preset && this.midiPreset?.phrase) {
+            this.releaseMidiNote(pitch);
+            this.midiPreset.phrase.note_on(pitch, velocity);
+            this.startMidiQueue(audio);
+            return;
+        }
         const matches = (active: MidiAuditionVoice) => active.instrument === instrumentJson &&
             active.preset === preset?.json && active.tuning === tuning;
         const active = Array.from(this.midiVoices.entries()).find(([, note]) => matches(note));
@@ -570,11 +583,6 @@ export class SongPlayer {
             note.keys.set(pitch, spelling);
             this.midiVoices.set(pitch, note);
         } else {
-            if (preset && (this.midiPreset?.name !== preset.name || this.midiPreset.source !== preset.json)) {
-                const loaded = new MidiPreset(preset.name, preset.json);
-                this.midiPreset?.loaded.free();
-                this.midiPreset = { name: preset.name, source: preset.json, loaded };
-            }
             const voice = preset
                 ? this.midiPreset!.loaded.start(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson)
                 : new MidiVoice(spelling, velocity, tuning, this.SAMPLE_RATE, instrumentJson);
@@ -584,6 +592,10 @@ export class SongPlayer {
                 voice, instrument: instrumentJson, preset: preset?.json, tuning, keys: new Map([[pitch, spelling]]),
             });
         }
+        this.startMidiQueue(audio);
+    }
+
+    private startMidiQueue(audio: AudioContext): void {
         if (this.midiTimer === undefined) {
             this.midiQueuedUntil = audio.currentTime;
             this.midiTimer = window.setInterval(() => this.queueMidi(), 8);
@@ -592,6 +604,7 @@ export class SongPlayer {
     }
 
     releaseMidiNote(pitch: number): void {
+        this.midiPreset?.phrase?.note_off(pitch);
         const active = this.midiVoices.get(pitch);
         for (const note of this.midiVoices.values()) note.keys.delete(pitch);
         if (!active) return;
@@ -629,7 +642,8 @@ export class SongPlayer {
         const ctx = this.ctx;
         if (!ctx || ctx.state !== 'running') return;
         const voices = [...this.midiVoices.values(), ...this.midiTails].map(note => note.voice);
-        if (!voices.length) {
+        const phrase = this.midiPreset?.phrase;
+        if (!voices.length && !phrase?.sounding) {
             window.clearInterval(this.midiTimer);
             this.midiTimer = undefined;
             return;
@@ -639,6 +653,10 @@ export class SongPlayer {
         while (this.midiQueuedUntil < now + 0.025) {
             const buffer = ctx.createBuffer(1, 256, this.SAMPLE_RATE);
             const output = buffer.getChannelData(0);
+            if (phrase?.sounding) {
+                const data = phrase.render(output.length);
+                for (let index = 0; index < output.length; index++) output[index] = data[index] * 0.35;
+            }
             for (const voice of voices) {
                 const data = voice.render(output.length);
                 for (let index = 0; index < output.length; index++) output[index] += data[index] * 0.35;
@@ -668,6 +686,7 @@ export class SongPlayer {
         for (const { voice } of this.midiVoices.values()) voice.free();
         for (const { voice } of this.midiTails) voice.free();
         this.midiVoices.clear();
+        this.midiPreset?.phrase?.free();
         this.midiPreset?.loaded.free();
         this.midiPreset = undefined;
         this.midiTails.length = 0;

@@ -38,6 +38,56 @@ export class ExportedMidi {
 }
 if (Symbol.dispose) ExportedMidi.prototype[Symbol.dispose] = ExportedMidi.prototype.free;
 
+export class MidiPhrase {
+    static __wrap(ptr) {
+        const obj = Object.create(MidiPhrase.prototype);
+        obj.__wbg_ptr = ptr;
+        MidiPhraseFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        MidiPhraseFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_midiphrase_free(ptr, 0);
+    }
+    /**
+     * @param {number} key
+     */
+    note_off(key) {
+        wasm.midiphrase_note_off(this.__wbg_ptr, key);
+    }
+    /**
+     * @param {number} key
+     * @param {number} velocity
+     */
+    note_on(key, velocity) {
+        wasm.midiphrase_note_on(this.__wbg_ptr, key, velocity);
+    }
+    /**
+     * @param {number} frames
+     * @returns {Float32Array}
+     */
+    render(frames) {
+        const ret = wasm.midiphrase_render(this.__wbg_ptr, frames);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {boolean}
+     */
+    get sounding() {
+        const ret = wasm.midiphrase_sounding(this.__wbg_ptr);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) MidiPhrase.prototype[Symbol.dispose] = MidiPhrase.prototype.free;
+
 /**
  * Loaded once per instrument selection. Individual notes share its sample buffers.
  */
@@ -75,6 +125,17 @@ export class MidiPreset {
         this.__wbg_ptr = ret[0];
         MidiPresetFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * @param {number} rate
+     * @returns {MidiPhrase | undefined}
+     */
+    phrase(rate) {
+        const ret = wasm.midipreset_phrase(this.__wbg_ptr, rate);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] === 0 ? undefined : MidiPhrase.__wrap(ret[0]);
     }
     /**
      * @param {string} pitch
@@ -1681,10 +1742,6 @@ function __wbg_get_imports() {
             const ret = Error(getStringFromWasm0(arg0, arg1));
             return ret;
         },
-        __wbg_Number_de2ab425d9b8b3e8: function(arg0) {
-            const ret = Number(arg0);
-            return ret;
-        },
         __wbg_String_8564e559799eccda: function(arg0, arg1) {
             const ret = String(arg1);
             const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -1754,6 +1811,9 @@ function __wbg_get_imports() {
 const ExportedMidiFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_exportedmidi_free(ptr, 1));
+const MidiPhraseFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_midiphrase_free(ptr, 1));
 const MidiPresetFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_midipreset_free(ptr, 1));

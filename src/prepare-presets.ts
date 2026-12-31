@@ -231,9 +231,21 @@ export class SongPresetPreparation {
                     mappingError = error instanceof Error ? error : new Error(String(error));
                     throw mappingError;
                 }
-                const plan = await prepareInstrument(preset.node ?? preset.graph, loader, presetUrl, budget, options.signal);
-                presets.push({ name, presetType: 'composite', ...plan,
-                    ...(preset.auditionEffects && { audition_effects: preset.auditionEffects }) });
+                const node = preset.node ?? preset.graph;
+                if (node?.type === 'sampler' && node.config.playbackMode === 'phrase') {
+                    const phrase = node.config.phrase;
+                    if (phrase?.version !== 1 || node.config.zones.length !== 1) {
+                        throw new Error('Phrase requires one analyzed source');
+                    }
+                    const prepared = await prepareSampler(node.config, loader, presetUrl, budget, options.signal);
+                    const zone = prepared.zones[0];
+                    if (zone.sampleRate !== 22_050) throw new Error('Phrase source must decode at 22.05 kHz');
+                    presets.push({ name, presetType: 'phrase', zones: prepared.zones, phrase });
+                } else {
+                    const plan = await prepareInstrument(node, loader, presetUrl, budget, options.signal);
+                    presets.push({ name, presetType: 'composite', ...plan,
+                        ...(preset.auditionEffects && { audition_effects: preset.auditionEffects }) });
+                }
             } catch (error) {
                 if (options.signal?.aborted) throw options.signal.reason;
                 if (mappingError) throw mappingError;
@@ -370,6 +382,7 @@ async function prepareInstrument(
         return { mode: node.mode, children, mixLevels, splitPoints };
     }
     if (node.type === 'sampler') {
+        if (node.config.playbackMode === 'phrase') throw new Error('Phrase mode requires a standalone sampler');
         return { mode: 'layer', children: [await prepareSampler(node.config, loader, url, budget, signal)] };
     }
     if (node.type === 'oscillator') {
